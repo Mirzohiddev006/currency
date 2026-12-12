@@ -31,7 +31,8 @@ apiClient.interceptors.response.use(
       localStorage.removeItem('auth_token');
       // Only redirect if not already on login page
       if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
+        // BASE_URL: '/' yoki '/admin/' (vite build --base orqali)
+        window.location.href = `${import.meta.env.BASE_URL}login`;
       }
     }
     return Promise.reject(error);
