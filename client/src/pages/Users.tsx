@@ -1,7 +1,25 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle, RefreshCw, Search, XCircle } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { CheckCircle, ChevronLeft, ChevronRight, RefreshCw, XCircle } from 'lucide-react';
 import { api } from '../lib/api';
+import { EMPTY_TEXT } from '../lib/empty';
+import { formatCount, timeAgo } from '../lib/format';
+import PageHeader, { Page } from '../components/layout/PageHeader';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  SearchInput,
+  SkeletonRows,
+  Table,
+  TableStateRow,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from '../components/ui';
 
 interface UserRow {
   id: string;
@@ -19,23 +37,28 @@ interface Meta {
   pages: number;
 }
 
+const PAGE_SIZE = 20;
+
 export default function UsersPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const loadUsers = async (nextPage = 1) => {
     setLoading(true);
 
     try {
-      const { data } = await api.get(`/admin/users?page=${nextPage}&limit=20`);
+      const { data } = await api.get(`/admin/users?page=${nextPage}&limit=${PAGE_SIZE}`);
       setUsers(data.data);
       setMeta(data.meta);
+      setLoadFailed(false);
     } catch {
       setUsers([]);
       setMeta(null);
+      setLoadFailed(true);
     }
 
     setLoading(false);
@@ -59,125 +82,135 @@ export default function UsersPage() {
   });
 
   return (
-    <div className="animate-slide-up space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-display font-bold text-slate-100">Foydalanuvchilar</h1>
-          {meta && <p className="mt-0.5 text-sm text-slate-400">Jami: {meta.total} ta foydalanuvchi</p>}
-        </div>
-        <button onClick={() => loadUsers(page)} className="btn-secondary">
-          <RefreshCw className="h-4 w-4" />
-        </button>
-      </div>
+    <Page>
+      <PageHeader
+        title="Foydalanuvchilar"
+        description={meta ? <>Jami: <span className="num text-slate-200">{formatCount(meta.total)}</span> ta foydalanuvchi</> : undefined}
+        actions={
+          <Button icon={RefreshCw} spinIcon loading={loading} onClick={() => loadUsers(page)}>
+            Yangilash
+          </Button>
+        }
+      />
 
-      <div className="card p-6">
-        <div className="mb-4 flex items-center gap-3">
-          <div className="relative max-w-xs flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-            <input
-              type="text"
-              placeholder="Qidirish..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="input py-2 pl-9 text-sm"
-            />
-          </div>
+      <Card>
+        <div className="flex flex-col gap-3 border-b border-surface-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <SearchInput
+            label="Qidirish"
+            placeholder="Qidirish..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full sm:max-w-xs"
+          />
+          {search && !loading && (
+            <p className="num text-xs text-slate-400" aria-live="polite">
+              {filtered.length} / {users.length}
+            </p>
+          )}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-surface-800 text-left text-slate-500">
-                <th className="pb-3 pr-4">#</th>
-                <th className="pb-3 pr-4">Foydalanuvchi</th>
-                <th className="pb-3 pr-4">Username</th>
-                <th className="pb-3 pr-4">Telefon</th>
-                <th className="pb-3 pr-4">Holat</th>
-                <th className="pb-3 pr-4">So'rovlar</th>
-                <th className="pb-3">Qo'shilgan</th>
+        {loadFailed && !loading ? (
+          <ErrorState onRetry={() => loadUsers(page)} />
+        ) : (
+          <Table caption="Foydalanuvchilar" wrapperClassName="max-h-[calc(100vh-18rem)] min-h-[16rem]">
+            <THead sticky>
+              <tr>
+                <TH numeric className="w-12">#</TH>
+                <TH>Foydalanuvchi</TH>
+                <TH>Username</TH>
+                <TH>Telefon</TH>
+                <TH>Holat</TH>
+                <TH numeric>So'rovlar</TH>
+                <TH numeric>Qo'shilgan</TH>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-800/50">
+            </THead>
+            <TBody>
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
-                    <RefreshCw className="mx-auto h-5 w-5 animate-spin" />
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((user, index) => (
-                  <tr key={user.id} className="transition-colors hover:bg-surface-800/40">
-                    <td className="py-3 pr-4 font-mono text-xs text-slate-500">
-                      {(page - 1) * 20 + index + 1}
-                    </td>
-                    <td className="py-3 pr-4">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full border border-primary-600/20 bg-primary-600/20 text-sm font-semibold text-primary-400">
-                          {(user.firstName || user.username || '?')[0].toUpperCase()}
+                <SkeletonRows cols={7} rows={8} />
+              ) : filtered.length ? (
+                filtered.map((user, index) => {
+                  const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ') || 'Nomsiz';
+                  return (
+                    <TR key={user.id}>
+                      <TD numeric muted className="text-xs">
+                        {(page - 1) * PAGE_SIZE + index + 1}
+                      </TD>
+                      <TD>
+                        <div className="flex items-center gap-3">
+                          <div
+                            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-amber-400/10 text-sm font-semibold text-amber-200 ring-1 ring-inset ring-amber-400/20"
+                            aria-hidden="true"
+                          >
+                            {(user.firstName || user.username || '?')[0].toUpperCase()}
+                          </div>
+                          <span className="max-w-[14rem] truncate font-medium text-slate-100" title={fullName}>
+                            {fullName}
+                          </span>
                         </div>
-                        <span className="font-medium text-slate-200">
-                          {[user.firstName, user.lastName].filter(Boolean).join(' ') || 'Nomsiz'}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <span className="font-mono text-xs text-slate-400">
-                        {user.username ? `@${user.username}` : '-'}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <span className="font-mono text-xs text-slate-300">
-                        {user.phone || '-'}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-4">
-                      {user.isActive ? (
-                        <span className="badge-success flex w-fit items-center gap-1">
-                          <CheckCircle className="h-3 w-3" /> Faol
-                        </span>
-                      ) : (
-                        <span className="badge-error flex w-fit items-center gap-1">
-                          <XCircle className="h-3 w-3" /> Nofaol
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 pr-4 font-mono text-slate-300">
-                      {user._count?.requests || 0}
-                    </td>
-                    <td className="py-3 text-xs text-slate-500">
-                      {formatDistanceToNow(new Date(user.subscribedAt), { addSuffix: true })}
-                    </td>
-                  </tr>
-                ))
+                      </TD>
+                      <TD muted>
+                        <span className="font-mono text-xs">{user.username ? `@${user.username}` : '-'}</span>
+                      </TD>
+                      <TD>
+                        <span className="num whitespace-nowrap text-xs">{user.phone || '-'}</span>
+                      </TD>
+                      <TD>
+                        {user.isActive ? (
+                          <Badge tone="success" icon={CheckCircle}>
+                            Faol
+                          </Badge>
+                        ) : (
+                          <Badge tone="danger" icon={XCircle}>
+                            Nofaol
+                          </Badge>
+                        )}
+                      </TD>
+                      <TD numeric>{formatCount(user._count?.requests || 0)}</TD>
+                      <TD muted className="whitespace-nowrap text-right text-xs">
+                        <time dateTime={user.subscribedAt} title={new Date(user.subscribedAt).toLocaleString('uz-UZ')}>
+                          {timeAgo(user.subscribedAt)}
+                        </time>
+                      </TD>
+                    </TR>
+                  );
+                })
+              ) : (
+                <TableStateRow colSpan={7}>
+                  <EmptyState className="my-3" message={EMPTY_TEXT} />
+                </TableStateRow>
               )}
-            </tbody>
-          </table>
-        </div>
+            </TBody>
+          </Table>
+        )}
 
         {meta && meta.pages > 1 && (
-          <div className="mt-4 flex items-center justify-between border-t border-surface-800 pt-4">
-            <p className="text-sm text-slate-400">
-              {(page - 1) * 20 + 1}-{Math.min(page * 20, meta.total)} / {meta.total}
+          <div className="flex flex-col gap-3 border-t border-surface-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <p className="num text-sm text-slate-400" aria-live="polite">
+              {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, meta.total)} / {meta.total}
             </p>
             <div className="flex gap-2">
-              <button
+              <Button
+                size="sm"
+                variant="outline"
+                icon={ChevronLeft}
                 onClick={() => setPage((current) => Math.max(1, current - 1))}
-                disabled={page === 1}
-                className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+                disabled={page === 1 || loading}
               >
-                &lt; Oldingi
-              </button>
-              <button
+                Oldingi
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
                 onClick={() => setPage((current) => Math.min(meta.pages, current + 1))}
-                disabled={page === meta.pages}
-                className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+                disabled={page === meta.pages || loading}
               >
-                Keyingi &gt;
-              </button>
+                Keyingi
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </Card>
+    </Page>
   );
 }

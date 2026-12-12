@@ -1,159 +1,203 @@
 import { useEffect, useState } from 'react';
-import { BarChart2, RefreshCw } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { MessageSquare, UserPlus } from 'lucide-react';
 import { api } from '../lib/api';
-import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
-  LineChart, Line, PieChart, Pie, Cell, Legend
-} from 'recharts';
+import { EMPTY_TEXT } from '../lib/empty';
+import { formatCount } from '../lib/format';
+import type { AnalyticsData } from '../types';
+import PageHeader, { Page } from '../components/layout/PageHeader';
+import { Card, CardHeader, EmptyState, ErrorState, SegmentedControl, Skeleton, StatCard, chartTheme } from '../components/ui';
 
-const COLORS = ['#6172f3', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
+const COLORS = chartTheme.palette;
+const DAY_OPTIONS = [7, 14, 30].map((d) => ({ value: d, label: `${d} kun` }));
+
+function ChartBox({ loading, empty, label, children }: { loading: boolean; empty: boolean; label: string; children: React.ReactNode }) {
+  if (loading) return <Skeleton className="h-[240px] w-full" />;
+  if (empty) return <EmptyState message={EMPTY_TEXT} className="h-[240px]" />;
+  return (
+    <div role="img" aria-label={label}>
+      {children}
+    </div>
+  );
+}
 
 export default function Analytics() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<AnalyticsData | null>(null);
   const [days, setDays] = useState(7);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
       const res = await api.get(`/admin/analytics?days=${days}`);
       setData(res.data.data);
-    } catch {}
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
+    }
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, [days]);
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days]);
 
   const requestsByDay = data
-    ? Object.entries(data.requestsByDay || {}).sort().map(([date, count]) => ({
-        date: date.slice(5), count,
-      }))
+    ? Object.entries(data.requestsByDay || {})
+        .sort()
+        .map(([date, count]) => ({ date: date.slice(5), count }))
     : [];
 
   const usersByDay = data
-    ? Object.entries(data.usersByDay || {}).sort().map(([date, count]) => ({
-        date: date.slice(5), count,
-      }))
+    ? Object.entries(data.usersByDay || {})
+        .sort()
+        .map(([date, count]) => ({ date: date.slice(5), count }))
     : [];
 
   const commandsData = (data?.topCommands || []).slice(0, 8);
+  const maxCommand = commandsData[0]?.count || 1;
 
   return (
-    <div className="p-6 space-y-6 animate-slide-up">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-display font-bold text-slate-100">Analitika</h1>
-        <div className="flex items-center gap-3">
-          {[7, 14, 30].map((d) => (
-            <button key={d} onClick={() => setDays(d)}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-                days === d ? 'bg-primary-600 text-white' : 'bg-surface-800 text-slate-400 hover:text-slate-200 border border-surface-700'
-              }`}
-            >
-              {d} kun
-            </button>
-          ))}
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        title="Analitika"
+        actions={<SegmentedControl label="Davr" options={DAY_OPTIONS} value={days} onChange={setDays} />}
+      />
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="stat-card">
-          <p className="text-3xl font-display font-bold text-slate-100">
-            {data?.totalRequests?.toLocaleString() || 0}
-          </p>
-          <p className="text-sm text-slate-400">Jami so'rovlar ({days} kun)</p>
-        </div>
-        <div className="stat-card">
-          <p className="text-3xl font-display font-bold text-slate-100">
-            {data?.totalNewUsers?.toLocaleString() || 0}
-          </p>
-          <p className="text-sm text-slate-400">Yangi foydalanuvchilar ({days} kun)</p>
-        </div>
-      </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Requests by day */}
-        <div className="card p-6">
-          <h2 className="font-display font-semibold text-slate-200 mb-4">Kunlik so'rovlar</h2>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={requestsByDay}>
-              <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip
-                contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '12px', color: '#e2e8f0' }}
-              />
-              <Bar dataKey="count" fill="#6172f3" radius={[4, 4, 0, 0]} name="So'rovlar" />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* New users by day */}
-        <div className="card p-6">
-          <h2 className="font-display font-semibold text-slate-200 mb-4">Yangi foydalanuvchilar</h2>
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={usersByDay}>
-              <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip
-                contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '12px', color: '#e2e8f0' }}
-              />
-              <Line type="monotone" dataKey="count" stroke="#10b981" strokeWidth={2} dot={{ fill: '#10b981', r: 3 }} name="Yangi users" />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Top commands */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="card p-6">
-          <h2 className="font-display font-semibold text-slate-200 mb-4">Top buyruqlar</h2>
-          <div className="space-y-3">
-            {commandsData.map((item: any, i: number) => (
-              <div key={i} className="flex items-center gap-3">
-                <span className="text-xs text-slate-500 w-5 font-mono">{i + 1}</span>
-                <span className="font-mono text-sm text-slate-300 w-28 flex-shrink-0">{item.command}</span>
-                <div className="flex-1 h-2 bg-surface-800 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${(item.count / commandsData[0]?.count) * 100}%`,
-                      background: COLORS[i % COLORS.length],
-                    }}
-                  />
-                </div>
-                <span className="text-xs text-slate-400 font-mono w-10 text-right">{item.count}</span>
-              </div>
-            ))}
+      {loadFailed && !loading ? (
+        <Card>
+          <ErrorState onRetry={load} />
+        </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <StatCard
+              icon={MessageSquare}
+              tone="amber"
+              loading={loading}
+              value={formatCount(data?.totalRequests)}
+              label={`Jami so'rovlar (${days} kun)`}
+            />
+            <StatCard
+              icon={UserPlus}
+              tone="emerald"
+              loading={loading}
+              value={formatCount(data?.totalNewUsers)}
+              label={`Yangi foydalanuvchilar (${days} kun)`}
+            />
           </div>
-        </div>
 
-        {/* Pie chart of commands */}
-        <div className="card p-6">
-          <h2 className="font-display font-semibold text-slate-200 mb-4">Buyruqlar taqsimoti</h2>
-          <ResponsiveContainer width="100%" height={220}>
-            <PieChart>
-              <Pie
-                data={commandsData.slice(0, 6)}
-                cx="50%"
-                cy="50%"
-                innerRadius={60}
-                outerRadius={90}
-                dataKey="count"
-                nameKey="command"
-              >
-                {commandsData.slice(0, 6).map((_: any, index: number) => (
-                  <Cell key={index} fill={COLORS[index % COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip
-                contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '12px', color: '#e2e8f0' }}
-              />
-              <Legend wrapperStyle={{ color: '#94a3b8', fontSize: '12px' }} />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-    </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader title="Kunlik so'rovlar" />
+              <div className="p-4 sm:p-5">
+                <ChartBox loading={loading} empty={!requestsByDay.length} label="Kunlik so'rovlar">
+                  <ResponsiveContainer width="100%" height={240}>
+                    <BarChart data={requestsByDay} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                      <CartesianGrid stroke={chartTheme.grid} vertical={false} />
+                      <XAxis dataKey="date" tick={chartTheme.axisTick} axisLine={false} tickLine={false} />
+                      <YAxis tick={chartTheme.axisTick} axisLine={false} tickLine={false} allowDecimals={false} />
+                      <Tooltip {...chartTheme.tooltip} />
+                      <Bar dataKey="count" fill={chartTheme.series.requests} radius={[6, 6, 0, 0]} maxBarSize={36} name="So'rovlar" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </ChartBox>
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader title="Yangi foydalanuvchilar" />
+              <div className="p-4 sm:p-5">
+                <ChartBox loading={loading} empty={!usersByDay.length} label="Yangi foydalanuvchilar">
+                  <ResponsiveContainer width="100%" height={240}>
+                    <LineChart data={usersByDay} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                      <CartesianGrid stroke={chartTheme.grid} vertical={false} />
+                      <XAxis dataKey="date" tick={chartTheme.axisTick} axisLine={false} tickLine={false} />
+                      <YAxis tick={chartTheme.axisTick} axisLine={false} tickLine={false} allowDecimals={false} />
+                      <Tooltip {...chartTheme.tooltip} cursor={{ stroke: '#334155' }} />
+                      <Line
+                        type="monotone"
+                        dataKey="count"
+                        stroke={chartTheme.series.users}
+                        strokeWidth={2}
+                        dot={{ fill: chartTheme.series.users, r: 3 }}
+                        activeDot={{ r: 5 }}
+                        name="Yangi users"
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </ChartBox>
+              </div>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader title="Top buyruqlar" />
+              <div className="px-5 py-5 sm:px-6">
+                {loading ? (
+                  <div className="space-y-3">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <Skeleton key={i} className="h-5 w-full" />
+                    ))}
+                  </div>
+                ) : commandsData.length ? (
+                  <ol className="space-y-3">
+                    {commandsData.map((item, i) => (
+                      <li key={`${item.command}-${i}`} className="flex items-center gap-3">
+                        <span className="num w-5 text-xs text-slate-400">{i + 1}</span>
+                        <span className="w-24 flex-shrink-0 truncate font-mono text-sm text-slate-200 sm:w-32" title={item.command}>
+                          {item.command}
+                        </span>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-800" aria-hidden="true">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${(item.count / maxCommand) * 100}%`, background: COLORS[i % COLORS.length] }}
+                          />
+                        </div>
+                        <span className="num w-12 text-right text-xs text-slate-300">{formatCount(item.count)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <EmptyState message={EMPTY_TEXT} />
+                )}
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader title="Buyruqlar taqsimoti" />
+              <div className="p-4 sm:p-5">
+                <ChartBox loading={loading} empty={!commandsData.length} label="Buyruqlar taqsimoti">
+                  <ResponsiveContainer width="100%" height={240}>
+                    <PieChart>
+                      <Pie
+                        data={commandsData.slice(0, 6)}
+                        cx="50%"
+                        cy="45%"
+                        innerRadius={58}
+                        outerRadius={88}
+                        paddingAngle={2}
+                        stroke="#0f172a"
+                        dataKey="count"
+                        nameKey="command"
+                      >
+                        {commandsData.slice(0, 6).map((_, index) => (
+                          <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip {...chartTheme.tooltip} />
+                      <Legend iconType="circle" iconSize={8} wrapperStyle={{ color: '#cbd5e1', fontSize: '12px' }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </ChartBox>
+              </div>
+            </Card>
+          </div>
+        </>
+      )}
+    </Page>
   );
 }

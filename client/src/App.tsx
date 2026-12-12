@@ -1,6 +1,9 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import Sidebar from './components/layout/Sidebar';
+import { Menu } from 'lucide-react';
+import Sidebar, { Brand, MobileSidebar } from './components/layout/Sidebar';
+import { IconButton } from './components/ui/Button';
+import LoadingSpinner from './components/ui/LoadingSpinner';
 import { useAuthStore } from './hooks/useAuth';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -13,33 +16,50 @@ const Logs = lazy(() => import('./pages/Logs'));
 const Login = lazy(() => import('./pages/Login'));
 
 function PageLoader() {
-  return (
-    <div className="flex min-h-[40vh] items-center justify-center">
-      <div className="flex flex-col items-center gap-3">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" />
-        <p className="text-sm text-slate-500">Yuklanmoqda...</p>
-      </div>
-    </div>
-  );
+  return <LoadingSpinner className="min-h-[40vh]" />;
 }
 
 function ProtectedLayout() {
+  const [menuOpen, setMenuOpen] = useState(false);
+
   return (
     <div className="flex min-h-screen">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-amber-400 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-surface-950"
+      >
+        Asosiy kontentga o'tish
+      </a>
+
       <Sidebar />
-      <main className="flex-1 overflow-auto">
-        <Suspense fallback={<PageLoader />}>
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/rates" element={<RatesPage />} />
-            <Route path="/users" element={<UsersPage />} />
-            <Route path="/broadcast" element={<BroadcastPage />} />
-            <Route path="/banks" element={<BanksPage />} />
-            <Route path="/analytics" element={<Analytics />} />
-            <Route path="/logs" element={<Logs />} />
-          </Routes>
-        </Suspense>
-      </main>
+      <MobileSidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-surface-800 bg-surface-950/85 px-4 backdrop-blur lg:hidden">
+          <IconButton
+            icon={Menu}
+            label="Menyuni ochish"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-sidebar"
+            onClick={() => setMenuOpen(true)}
+          />
+          <Brand />
+        </header>
+
+        <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/rates" element={<RatesPage />} />
+              <Route path="/users" element={<UsersPage />} />
+              <Route path="/broadcast" element={<BroadcastPage />} />
+              <Route path="/banks" element={<BanksPage />} />
+              <Route path="/analytics" element={<Analytics />} />
+              <Route path="/logs" element={<Logs />} />
+            </Routes>
+          </Suspense>
+        </main>
+      </div>
     </div>
   );
 }
@@ -52,14 +72,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   }, [checkAuth]);
 
   if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" />
-          <p className="text-sm text-slate-500">Yuklanmoqda...</p>
-        </div>
-      </div>
-    );
+    return <LoadingSpinner className="min-h-screen" />;
   }
 
   if (!token) {
