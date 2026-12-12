@@ -1,116 +1,91 @@
-import { ArrowUpRight, ArrowDownRight, Minus, ChevronRight } from 'lucide-react';
-import { Badge } from './ui/Badge';
-import { Card } from './ui/Card';
-import { formatRate, formatDiff, getCoverageColor } from '../lib/utils';
-import type { CurrencySummary, TrendDirection } from '../types';
+import { memo } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { TrendBadge } from './ui/TrendBadge';
+import { CoverageBar } from './ui/CoverageBar';
+import { RateTile } from './RateTile';
+import { formatRate } from '../lib/utils';
+import type { CurrencySummary } from '../types';
 
 interface CurrencyCardProps {
   currency: CurrencySummary;
   onOpen: (code: string) => void;
 }
 
-function TrendBadge({ trend, diff }: { trend: TrendDirection; diff: number }) {
-  if (trend === 'up') {
-    return (
-      <Badge variant="up">
-        <ArrowUpRight className="w-3 h-3" />
-        {formatDiff(diff)}
-      </Badge>
-    );
-  }
-  if (trend === 'down') {
-    return (
-      <Badge variant="down">
-        <ArrowDownRight className="w-3 h-3" />
-        {formatDiff(diff)}
-      </Badge>
-    );
-  }
-  return (
-    <Badge variant="flat">
-      <Minus className="w-3 h-3" />
-      {formatDiff(diff)}
-    </Badge>
-  );
-}
-
-export function CurrencyCard({ currency, onOpen }: CurrencyCardProps) {
-  const coverageColor = getCoverageColor(currency.coveragePercent);
+/**
+ * Whole card is clickable via a "stretched" button, so screen readers get one
+ * clear control per currency while the card content stays readable text.
+ */
+export const CurrencyCard = memo(function CurrencyCard({ currency, onOpen }: CurrencyCardProps) {
+  const headingId = `cur-${currency.code}`;
 
   return (
-    <Card hoverable className="p-5 flex flex-col gap-4 group">
-      {/* Header: code + name + trend */}
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl font-bold text-slate-800 tracking-tight">
-              {currency.code}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5 leading-snug line-clamp-1">
+    <article
+      aria-labelledby={headingId}
+      className="group relative flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-card transition-[border-color,box-shadow,transform] duration-200 hover:border-emerald-300 hover:shadow-card-hover motion-safe:hover:-translate-y-0.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-600 has-[:focus-visible]:ring-offset-2"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3
+            id={headingId}
+            className="text-lg font-bold leading-tight tracking-tight text-slate-900"
+          >
+            {currency.code}
+          </h3>
+          <p className="mt-0.5 truncate text-xs text-slate-600" title={currency.currency}>
             {currency.currency}
           </p>
         </div>
         <TrendBadge trend={currency.trend} diff={currency.diff} />
       </div>
 
-      {/* CBU Rate */}
-      <div>
-        <p className="text-xs text-slate-400 font-medium uppercase tracking-wider mb-0.5">
-          CBU kursi
-        </p>
-        <p className="text-3xl font-bold text-slate-900 tabular-nums leading-none">
-          {formatRate(currency.cbRate, 2)}
-        </p>
-        {currency.nominal > 1 && (
-          <p className="text-xs text-slate-400 mt-0.5">
-            {currency.nominal} {currency.code} uchun
-          </p>
-        )}
-      </div>
-
-      {/* Best Buy / Best Sell */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="bg-emerald-50/60 rounded-lg px-3 py-2">
-          <p className="text-xs text-slate-500 font-medium">Eng yaxshi xarid</p>
-          <p className="text-sm font-bold text-emerald-700 tabular-nums mt-0.5">
-            {currency.bestBuy !== null ? formatRate(currency.bestBuy, 2) : '—'}
-          </p>
-        </div>
-        <div className="bg-slate-50 rounded-lg px-3 py-2">
-          <p className="text-xs text-slate-500 font-medium">Eng yaxshi sotish</p>
-          <p className="text-sm font-bold text-slate-700 tabular-nums mt-0.5">
-            {currency.bestSell !== null ? formatRate(currency.bestSell, 2) : '—'}
-          </p>
-        </div>
-      </div>
-
-      {/* Coverage bar */}
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-xs text-slate-500">
-            {currency.reportingBanks}/{currency.totalBanks} bank hisoboti
+      {/* CBU official rate */}
+      <div className="mt-4">
+        <p className="eyebrow">CBU kursi</p>
+        <p className="mt-0.5 flex items-baseline gap-1.5">
+          <span className="num text-2xl font-bold tracking-tight text-slate-900 sm:text-[1.7rem]">
+            {formatRate(currency.cbRate)}
           </span>
-          <span className="text-xs font-medium text-slate-600">
-            {currency.coveragePercent}%
-          </span>
-        </div>
-        <div className="coverage-bar">
-          <div
-            className={`coverage-fill ${coverageColor}`}
-            style={{ width: `${Math.min(currency.coveragePercent, 100)}%` }}
-          />
-        </div>
+          <span className="text-xs font-medium text-slate-500">UZS</span>
+        </p>
       </div>
 
-      {/* Open button */}
+      {/* Best bank rates */}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <RateTile kind="buy" label="Eng yaxshi xarid" value={currency.bestBuy} />
+        <RateTile kind="sell" label="Eng yaxshi sotish" value={currency.bestSell} />
+      </div>
+
+      {/* Coverage */}
+      <div className="mt-4">
+        <div className="mb-1.5 flex items-center justify-between text-xs">
+          <span className="text-slate-600">
+            <span className="num font-medium text-slate-900">
+              {currency.reportingBanks}/{currency.totalBanks}
+            </span>{' '}
+            bank hisoboti
+          </span>
+          <span className="num font-medium text-slate-700">{currency.coveragePercent}%</span>
+        </div>
+        <CoverageBar
+          percent={currency.coveragePercent}
+          label={`${currency.code} bo'yicha banklar qamrovi`}
+        />
+      </div>
+
+      {/* Action — stretched over the whole card */}
       <button
+        type="button"
         onClick={() => onOpen(currency.code)}
-        className="w-full flex items-center justify-center gap-1.5 py-2 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors duration-200 shadow-sm group-hover:shadow-emerald-200 group-hover:shadow-md"
+        aria-label={`${currency.code} — ko'proq ko'rish`}
+        className="mt-4 inline-flex items-center gap-1 self-start text-sm font-medium text-emerald-700 after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:ring-0 focus-visible:ring-offset-0 group-hover:text-emerald-800"
       >
         Ko'proq ko'rish
-        <ChevronRight className="w-4 h-4" />
+        <ChevronRight
+          className="h-4 w-4 transition-transform motion-safe:group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
       </button>
-    </Card>
+    </article>
   );
-}
+});

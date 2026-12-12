@@ -1,73 +1,74 @@
-import { TrendingUp, Clock, Building2, Activity } from 'lucide-react';
-import { formatDate } from '../../lib/utils';
-import type { RatesOverview } from '../../types';
+import { RefreshCw, TrendingUp } from 'lucide-react';
+import { cn, formatDateTime, formatTime, toIsoAttr } from '../../lib/utils';
 
 interface HeaderProps {
-  overview?: RatesOverview;
+  lastUpdated?: string | null;
+  isFetching?: boolean;
+  isError?: boolean;
 }
 
-export function Header({ overview }: HeaderProps) {
+export function Header({ lastUpdated, isFetching, isError }: HeaderProps) {
   return (
-    <header className="bg-white/80 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Brand */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center shadow-sm">
-              <TrendingUp className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-slate-800 leading-none">
-                Valyuta Kurslari
-              </h1>
-              <p className="text-xs text-slate-500 leading-none mt-0.5">
-                O'zbekiston banklari
-              </p>
-            </div>
+    <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md supports-[backdrop-filter]:bg-white/70">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        {/* Brand */}
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 shadow-sm"
+            aria-hidden="true"
+          >
+            <TrendingUp className="h-5 w-5 text-white" />
           </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-bold leading-tight text-slate-900 sm:text-lg">
+              Valyuta Kurslari
+            </h1>
+            <p className="truncate text-xs leading-tight text-slate-600">O'zbekiston banklari</p>
+          </div>
+        </div>
 
-          {/* Market Stats */}
-          {overview && (
-            <div className="hidden sm:flex items-center gap-4">
-              <div className="flex items-center gap-1.5 text-sm text-slate-600">
-                <Building2 className="w-4 h-4 text-emerald-500" />
-                <span className="font-medium text-slate-800">
-                  {overview.market.reportingBanks}
-                </span>
-                <span className="text-slate-400">/</span>
-                <span>{overview.market.totalBanks}</span>
-                <span className="text-slate-500 hidden md:inline">bank</span>
-              </div>
-
-              <div className="w-px h-4 bg-slate-200" />
-
-              <div className="flex items-center gap-1.5 text-sm text-slate-600">
-                <Activity className="w-4 h-4 text-emerald-500" />
-                <span className="font-medium text-slate-800">
-                  {overview.market.totalCurrencies}
-                </span>
-                <span className="text-slate-500 hidden md:inline">valyuta</span>
-              </div>
-
-              {overview.market.lastUpdated && (
-                <>
-                  <div className="w-px h-4 bg-slate-200" />
-                  <div className="hidden lg:flex items-center gap-1.5 text-xs text-slate-500">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>{formatDate(overview.market.lastUpdated)}</span>
-                  </div>
-                </>
-              )}
-            </div>
+        {/* Live status */}
+        <div className="flex shrink-0 items-center gap-3">
+          {lastUpdated && (
+            <p className="hidden text-xs text-slate-600 md:block">
+              <time dateTime={toIsoAttr(lastUpdated)} title={formatDateTime(lastUpdated)}>
+                {formatDateTime(lastUpdated)}
+              </time>
+            </p>
           )}
-
-          {/* Mobile: live indicator */}
-          <div className="sm:hidden flex items-center gap-1.5">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span className="text-xs text-slate-500">Jonli</span>
+          {/* Not a live region: background refresh runs every minute and would be noisy. */}
+          <div
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset',
+              isError
+                ? 'bg-amber-50 text-amber-800 ring-amber-200'
+                : 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+            )}
+          >
+            {isFetching ? (
+              <>
+                <RefreshCw className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                <span>Yangilanmoqda…</span>
+              </>
+            ) : (
+              <>
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  {!isError && (
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75 motion-safe:animate-ping" />
+                  )}
+                  <span
+                    className={cn(
+                      'relative inline-flex h-2 w-2 rounded-full',
+                      isError ? 'bg-amber-500' : 'bg-emerald-600',
+                    )}
+                  />
+                </span>
+                <span>{isError ? 'Xatolik' : 'Jonli'}</span>
+                {lastUpdated && (
+                  <span className="num font-normal md:hidden">· {formatTime(lastUpdated)}</span>
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>

@@ -7,52 +7,71 @@ interface SkeletonProps {
 export function Skeleton({ className }: SkeletonProps) {
   return (
     <div
-      className={cn(
-        'relative overflow-hidden bg-slate-100 rounded-lg',
-        'before:absolute before:inset-0',
-        'before:bg-gradient-to-r before:from-transparent before:via-emerald-50/60 before:to-transparent',
-        'before:animate-[shimmer_2s_linear_infinite]',
-        'before:bg-[length:200%_100%]',
-        className
-      )}
-    />
+      aria-hidden="true"
+      className={cn('relative overflow-hidden rounded-md bg-slate-200/70', className)}
+    >
+      <div className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/60 to-transparent motion-safe:animate-shimmer" />
+    </div>
+  );
+}
+
+export function StatsSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-hidden="true">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-8 w-8 rounded-lg" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+          <Skeleton className="mt-3 h-6 w-16" />
+          <Skeleton className="mt-2 h-3 w-24" />
+        </div>
+      ))}
+    </div>
   );
 }
 
 export function CurrencyCardSkeleton() {
   return (
-    <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm p-5 space-y-4">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-16 rounded-lg" />
-          <Skeleton className="h-4 w-24 rounded" />
+    <div
+      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card"
+      aria-hidden="true"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <Skeleton className="h-5 w-12" />
+          <Skeleton className="h-3 w-28" />
         </div>
-        <Skeleton className="h-6 w-14 rounded-full" />
+        <Skeleton className="h-6 w-16 rounded-full" />
       </div>
-      {/* Rate */}
-      <div className="space-y-1">
-        <Skeleton className="h-9 w-32 rounded-lg" />
-        <Skeleton className="h-4 w-20 rounded" />
+      <Skeleton className="mt-5 h-3 w-16" />
+      <Skeleton className="mt-2 h-7 w-36" />
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Skeleton className="h-14 rounded-xl" />
+        <Skeleton className="h-14 rounded-xl" />
       </div>
-      {/* Buy/Sell */}
+      <Skeleton className="mt-4 h-1.5 w-full rounded-full" />
+      <Skeleton className="mt-4 h-4 w-28" />
+    </div>
+  );
+}
+
+export function DetailSkeleton() {
+  return (
+    <div className="space-y-6 p-4 sm:p-6" aria-hidden="true">
+      <Skeleton className="h-36 w-full rounded-2xl" />
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Skeleton className="h-3 w-10 rounded" />
-          <Skeleton className="h-5 w-20 rounded" />
-        </div>
-        <div className="space-y-1.5">
-          <Skeleton className="h-3 w-10 rounded" />
-          <Skeleton className="h-5 w-20 rounded" />
-        </div>
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-20 rounded-xl" />
+        ))}
       </div>
-      {/* Coverage */}
-      <div className="space-y-1.5">
-        <Skeleton className="h-3 w-24 rounded" />
-        <Skeleton className="h-1.5 w-full rounded-full" />
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-28" />
+        {Array.from({ length: 6 }).map((_, i) => (
+          <Skeleton key={i} className="h-11 w-full rounded-lg" />
+        ))}
       </div>
-      {/* Button */}
-      <Skeleton className="h-9 w-full rounded-lg" />
     </div>
   );
 }
