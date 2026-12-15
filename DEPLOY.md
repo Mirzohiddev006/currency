@@ -1,125 +1,83 @@
-# 🚀 Deploy Qo'llanmasi
+# 🚀 Deploy qo'llanmasi (VPS + Docker)
 
-## 1. Render.com da Joylashtirish (Tavsiya etiladi)
+Butun tizim bitta serverda Docker Compose bilan ishlaydi:
 
-### Nima uchun Render?
-- ✅ Bepul PostgreSQL bazasi
-- ✅ Docker orqali avtomatik deploy
-- ✅ Doimiy ishlaydi (bot uxlamaydi)
-- ✅ HTTPS avtomatik
-- ✅ Bitta repoda barcha narsalar
+| Servis | Vazifasi | Tashqaridan ochiqmi |
+|---|---|---|
+| `postgres` | PostgreSQL 15 baza | Yo'q |
+| `server` | Node API + Telegram bot (`:5000`) | Yo'q |
+| `web` | Nginx: sayt `/`, admin panel `/admin/`, `/api` → server | Ha (`WEB_PORT`, default 80) |
 
-### Qadamlar:
+## 1. Serverni tayyorlash (Ubuntu 22.04/24.04)
 
-#### 1. GitHub ga Yuklang
 ```bash
-git add .
-git commit -m "Production ready"
-git push origin main
+ssh root@SERVER_IP
+curl -fsSL https://get.docker.com | sh
+apt-get install -y git
 ```
 
-#### 2. Render da Database Yarating
-1. https://render.com da ro'yxatdan o'ting
-2. "New +" → "PostgreSQL"
-3. Nomini kiriting (masalan: `currency-tracker-db`)
-4. Bepul tarifni tanlang
-5. "Create Database" tugmasini bosing
-6. **Internal Database URL** ni nusxalab oling (masalan: `postgresql://user:pass@host:5432/dbname`)
+## 2. Loyihani yuklash va sozlash
 
-#### 3. Web Service Yarating
-1. "New +" → "Web Service"
-2. GitHub repongizni ulang
-3. Sozlamalar:
-   - **Name**: `currency-tracker`
-   - **Region**: O'zingizga yaqin joylashuvni tanlang
-   - **Branch**: `main`
-   - **Root Directory**: (bo'sh qoldiring)
-   - **Runtime**: `Docker`
-   - **Build Command**: (bo'sh qoldiring)
-   - **Start Command**: (bo'sh qoldiring)
-   - **Instance Type**: Free
-
-4. **Environment Variables** qo'shing:
-   ```
-   POSTGRES_DB=currency_tracker
-   POSTGRES_USER=<database-user>
-   POSTGRES_PASSWORD=<database-password>
-   DATABASE_URL=<Render-dan-olgan-URL-ingiz>
-   JWT_SECRET=random_uzun_maxfiy_kalit_32_belgidan_ko'p
-   TELEGRAM_BOT_TOKEN=<bot-token-ingiz>
-   ADMIN_EMAIL=admin@currency.uz
-   ADMIN_PASSWORD=SizningParolingiz123!
-   NODE_ENV=production
-   PORT=5000
-   ```
-
-5. "Create Web Service" tugmasini bosing
-
-#### 4. Tayyor!
-Deploy 5-10 daqiqa davom etadi. Keyin quyidagi manzillarda kirishingiz mumkin:
-- Webapp: `https://currency-tracker.onrender.com`
-- Admin Panel: `https://currency-tracker.onrender.com/admin`
-- API: `https://currency-tracker.onrender.com/api`
-
----
-
-## 2. Railway.app da Joylashtirish
-
-### Qadamlar:
-1. https://railway.app da ro'yxatdan o'ting
-2. "New Project" → "Deploy from GitHub repo"
-3. Repongizni tanlang
-4. "Variables" bo'limida `.env` faylingizdagi barcha o'zgaruvchilarni qo'shing
-5. Railway avtomatik aniqlaydi va deploy qiladi
-
----
-
-## 3. VPS (Masalan, DigitalOcean, Hetzner)
-
-### Qadamlar:
 ```bash
-# Serverga ulaning
-ssh root@your-server-ip
-
-# Docker o'rnating
-curl -fsSL https://get.docker.com | sh
-
-# Loyihani yuklang
-git clone <repo-url>
-cd currency-tracker
-
-# .env faylini sozlang
+git clone https://github.com/Mirzohiddev006/currency.git
+cd currency
 cp .env.example .env
-nano .env  # Kerakli qiymatlarni kiriting
+nano .env
+```
 
-# Ishga tushiring
+`.env` da albatta o'zgartiring:
+
+- `POSTGRES_PASSWORD` — kuchli parol (DATABASE_URL compose'da avtomatik yig'iladi)
+- `JWT_SECRET` — 32+ belgili tasodifiy qator: `openssl rand -hex 32`
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD` — admin panelga kirish
+- `TELEGRAM_BOT_TOKEN` — @BotFather tokeni
+- `CLIENT_URL` — sayt manzili, masalan `http://SERVER_IP` yoki `https://domen.uz`
+
+`TELEGRAM_WEBHOOK_URL` ni bo'sh qoldiring: bot polling rejimida ishlaydi. Webhook faqat HTTPS domen bo'lganda kerak.
+
+## 3. Ishga tushirish
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f server
+```
+
+Tekshirish:
+
+- Sayt: `http://SERVER_IP/`
+- Admin panel: `http://SERVER_IP/admin/`
+- API holati: `http://SERVER_IP/health`
+- Swagger: `http://SERVER_IP/api/docs`
+
+## 4. Domen va HTTPS (ixtiyoriy)
+
+1. `.env` da `WEB_PORT=8080` qiling va `docker compose up -d` qayta ishga tushiring.
+2. Host'ga nginx va certbot o'rnating: `apt-get install -y nginx certbot python3-certbot-nginx`
+3. `deploy/nginx-host.conf.example` ni `/etc/nginx/sites-available/currency` ga ko'chirib, domenni yozing, `ln -s` bilan yoqing, `nginx -t && systemctl reload nginx`.
+4. `certbot --nginx -d domen.uz`
+5. `.env` da `CLIENT_URL=https://domen.uz`. Webhook kerak bo'lsa `TELEGRAM_WEBHOOK_URL=https://domen.uz` (yo'lsiz, `/api/bot/webhook` avtomatik qo'shiladi).
+
+## 5. Yangilash
+
+```bash
+cd currency
+git pull
 docker compose up -d --build
 ```
 
----
+## 6. Foydali buyruqlar
 
-## ⚠️ Muhim Eslatmalar
+```bash
+docker compose restart server                 # API + botni qayta ishga tushirish
+docker compose exec postgres psql -U postgres -d currency_tracker
+docker compose exec postgres pg_dump -U postgres currency_tracker > backup.sql   # zaxira
+docker compose down                           # to'xtatish (baza volume'da saqlanadi)
+```
 
-### Xavfsizlik
-1. `JWT_SECRET` ni har doim uzun va tasodifiy qiling
-2. Admin parolni o'zgartiring
-3. Telegram bot tokenini maxfiy saqlang
+## ⚠️ Eslatmalar
 
-### Monitoring
-- Render dashboard'da loglarni ko'ring
-- Bot ishlamasligi uchun `TELEGRAM_BOT_TOKEN` to'g'riligini tekshiring
-
-### Muammolar
-Agar deploy xatolik bersa:
-1. Loglarni tekshiring
-2. Environment variables to'g'riligini tasdiqlang
-3. Database ulanish URL ini tekshiring
-
----
-
-## 📞 Yordam
-
-Muammolar yuzaga kelsa:
-- GitHub Issues oching
-- Render support ga murojaat qiling
-- Dokumentatsiyani qayta o'qing
+- Admin parolni default qiymatda qoldirmang.
+- `server` va `postgres` portlari tashqariga ochilmagan, faqat `web` (nginx) ochiq.
+- Docker loglari 10 MB × 3 fayl bilan cheklangan.
+- Bitta bot tokeni bilan faqat bitta joyda bot ishlashi kerak: eski hostingdagi botni to'xtating, aks holda polling "409 Conflict" beradi.

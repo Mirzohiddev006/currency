@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { Context, Markup, Telegraf } from "telegraf";
 import { env } from "../config/env";
 import { logger } from "../config/logger";
@@ -39,6 +40,72 @@ const LINE = "<code>━━━━━━━━━━━━━━━━━━</code
 
 function flag(code: string): string {
   return FLAGS[code] || "💱";
+}
+
+// parse_mode: "HTML" — foydalanuvchi ismi / bank nomlaridagi <, >, & belgilar
+// Telegram'da "can't parse entities" xatosini bermasligi uchun.
+function escapeHtml(value: string | null | undefined): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+type TelegramApiError = {
+  response?: {
+    error_code?: number;
+    description?: string;
+    parameters?: { retry_after?: number };
+  };
+};
+
+function tgErrorCode(error: unknown): number | undefined {
+  return (error as TelegramApiError)?.response?.error_code;
+}
+
+function tgErrorDescription(error: unknown): string {
+  return ((error as TelegramApiError)?.response?.description || "").toLowerCase();
+}
+
+function isMessageNotModified(error: unknown): boolean {
+  return (
+    tgErrorCode(error) === 400 &&
+    tgErrorDescription(error).includes("message is not modified")
+  );
+}
+
+// Foydalanuvchiga umuman yetib bo'lmaydi (bloklagan, akkaunt o'chirilgan, chat yo'q).
+function isUserUnreachable(error: unknown): boolean {
+  const code = tgErrorCode(error);
+  if (code === 403) return true;
+  const description = tgErrorDescription(error);
+  return (
+    code === 400 &&
+    (description.includes("chat not found") ||
+      description.includes("user is deactivated") ||
+      description.includes("peer_id_invalid"))
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// 429 (Too Many Requests) bo'lsa retry_after kutib, qayta urinadi.
+async function sendWithRetry<T>(send: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await send();
+    } catch (error) {
+      const retryAfter = (error as TelegramApiError)?.response?.parameters
+        ?.retry_after;
+      if (tgErrorCode(error) === 429 && attempt < 3) {
+        await sleep(((retryAfter ?? 1) + 1) * 1000);
+        continue;
+      }
+      throw error;
+    }
+  }
 }
 
 const VIEW_RATES_BUTTON = "📊 Kurslar";
@@ -196,7 +263,7 @@ function bankDetailInlineKeyboard(page = 0) {
 }
 
 async function safeAnswerCbQuery(ctx: Context): Promise<void> {
-  if ("callbackQuery" in ctx.update) {
+  if (ctx.callbackQuery) {
     try {
       await ctx.answerCbQuery();
     } catch {
@@ -215,11 +282,14 @@ async function replyOrEdit(
     ...extra,
   };
 
-  if ("callbackQuery" in ctx.update) {
+  if (ctx.callbackQuery) {
     try {
       await ctx.editMessageText(text, messageExtra);
-    } catch {
-      await ctx.reply(text, messageExtra);
+    } catch (error) {
+      // "Yangilash" bosilganda matn o'zgarmagan bo'lsa — dublikat xabar yubormaymiz.
+      if (!isMessageNotModified(error)) {
+        await ctx.reply(text, messageExtra);
+      }
     }
 
     await safeAnswerCbQuery(ctx);
@@ -240,7 +310,7 @@ function formatOverviewMessage(currencies: CurrencySummary[]): string {
 
   return (
     `🏛 <b>Markaziy bank kurslari</b>\n` +
-    `${currencies[0]?.date || ""}\n\n` +
+    `${escapeHtml(currencies[0]?.date)}\n\n` +
     `${lines.join("\n\n")}\n\n` +
     `Valyutani tanlang yoki «🏦 Banklar» tugmasini bosing.`
   );
@@ -269,7 +339,7 @@ function formatCurrencyMessage(
     .map((row) => {
       const spread = row.spread !== null ? formatRate(row.spread) : "-";
       return (
-        `• <b>${row.bank.nameUz}</b>\n` +
+        `• <b>${escapeHtml(row.bank.nameUz)}</b>\n` +
         `  Xarid ${formatRate(row.buyRate)} | Sotish ${formatRate(row.sellRate)} | Spread ${spread}`
       );
     })
@@ -277,7 +347,7 @@ function formatCurrencyMessage(
 
   const missing =
     details.missingBanks.length > 0
-      ? `\n\n<i>Hozircha kurs yo'q:</i> ${details.missingBanks.slice(0, 5).join(", ")}${details.missingBanks.length > 5 ? "..." : ""}`
+      ? `\n\n<i>Hozircha kurs yo'q:</i> ${escapeHtml(details.missingBanks.slice(0, 5).join(", "))}${details.missingBanks.length > 5 ? "..." : ""}`
       : "";
 
   return `${header}\n\n${body}${missing}`;
@@ -288,36 +358,44 @@ function formatBankBoardMessage(board: BankBoard): string {
   const lines = boardBanks.map((item, index) => {
     const statusIcon = item.hasRate ? "🟢" : "⚪";
     return (
-      `${index + 1}. ${statusIcon} <b>${item.bank.nameUz}</b>\n` +
+      `${index + 1}. ${statusIcon} <b>${escapeHtml(item.bank.nameUz)}</b>\n` +
       `   Xarid ${formatRate(item.buyRate)} | Sotish ${formatRate(item.sellRate)} | ${item.availableCurrencies} ta valyuta`
     );
   });
 
-  return (
+  return fitMessage(
     `<b>Bugungi ${board.currency} kurslari</b>\n` +
-    `${board.date || ""}\n` +
-    `Qamrov: ${board.reportingBanks}/${board.totalBanks} bank\n\n` +
-    `${lines.join("\n\n")}\n\n` +
-    `Istalgan bank tugmasini bosing, logo va mavjud valyutalar chiqadi.`
+      `${escapeHtml(board.date)}\n` +
+      `Qamrov: ${board.reportingBanks}/${board.totalBanks} bank\n\n` +
+      `${lines.join("\n\n")}\n\n` +
+      `Istalgan bank tugmasini bosing, logo va mavjud valyutalar chiqadi.`,
   );
 }
 
 function formatBankDetailMessage(details: BankDetails): string {
   const header =
-    `<b>${details.bank.nameUz}</b>\n` +
+    `<b>${escapeHtml(details.bank.nameUz)}</b>\n` +
     `USD xarid ${formatRate(details.summary.usdBuyRate)} | sotish ${formatRate(details.summary.usdSellRate)}\n` +
     `Valyutalar soni: ${details.summary.currencyCount}\n` +
-    `${details.summary.lastUpdated ? `Yangilangan: ${details.summary.lastUpdated}` : ""}`;
+    `${details.summary.lastUpdated ? `Yangilangan: ${escapeHtml(details.summary.lastUpdated)}` : ""}`;
 
   const currencies = details.currencies
     .map(
       (currency) =>
-        `• <b>${currency.code}</b> ${currency.currency}\n` +
+        `• <b>${escapeHtml(currency.code)}</b> ${escapeHtml(currency.currency)}\n` +
         `  Xarid ${formatRate(currency.buyRate)} | Sotish ${formatRate(currency.sellRate)} | MB ${formatRate(currency.cbRate)}`,
     )
     .join("\n\n");
 
-  return `${header}\n\n${currencies}`;
+  return fitMessage(`${header}\n\n${currencies}`);
+}
+
+// Telegram xabar limiti 4096 belgi — oshib ketsa oxirgi to'liq bo'lakda kesamiz.
+const MESSAGE_LIMIT = 4000;
+function fitMessage(text: string): string {
+  if (text.length <= MESSAGE_LIMIT) return text;
+  const cut = text.lastIndexOf("\n\n", MESSAGE_LIMIT);
+  return `${text.slice(0, cut > 0 ? cut : MESSAGE_LIMIT)}\n\n…`;
 }
 
 export function isTelegramBotConfigured(): boolean {
@@ -330,12 +408,31 @@ export function getBot(): Telegraf {
   }
 
   if (!bot) {
-    bot = new Telegraf(env.TELEGRAM_BOT_TOKEN!);
+    bot = new Telegraf(env.TELEGRAM_BOT_TOKEN!.trim());
+    // Handler ichidagi har qanday xato (403 bloklangan user, 400 va h.k.)
+    // polling siklini to'xtatib qo'ymasligi uchun.
+    bot.catch((error, ctx) => {
+      logger.error(
+        `Telegram handler error (update ${ctx.update?.update_id}):`,
+        error,
+      );
+    });
     registerHandlers(bot);
   }
 
   return bot;
 }
+
+// Webhook so'rovlari haqiqatan Telegram'dan kelganini tekshirish uchun
+// (setWebhook secret_token ↔ X-Telegram-Bot-Api-Secret-Token sarlavhasi).
+export function getWebhookSecret(): string {
+  return createHash("sha256")
+    .update(`webhook:${env.TELEGRAM_BOT_TOKEN?.trim() || ""}`)
+    .digest("hex");
+}
+
+let botStarted = false;
+let pollingActive = false;
 
 export async function startBot(): Promise<void> {
   if (!isTelegramBotConfigured()) {
@@ -344,6 +441,12 @@ export async function startBot(): Promise<void> {
     );
     return;
   }
+
+  if (botStarted) {
+    logger.warn("Telegram bot already started — skipping second launch");
+    return;
+  }
+  botStarted = true;
 
   const botInstance = getBot();
 
@@ -356,25 +459,41 @@ export async function startBot(): Promise<void> {
       env.TELEGRAM_WEBHOOK_URL || process.env.RENDER_EXTERNAL_URL;
     if (webhookBase) {
       const url = `${webhookBase.replace(/\/$/, "")}/api/bot/webhook`;
-      await botInstance.telegram.setWebhook(url);
+      await botInstance.telegram.setWebhook(url, {
+        secret_token: getWebhookSecret(),
+      });
       logger.info(`Telegram webhook configured: ${url}`);
       return;
     }
 
-    await botInstance.launch();
-    logger.info("Telegram bot started in polling mode");
+    // launch() polling rejimida bot to'xtaguncha resolve bo'lmaydi —
+    // await qilinsa bootstrap (shutdown handlerlari, keep-alive) osilib qoladi.
+    pollingActive = true;
+    void botInstance
+      .launch(() => logger.info("Telegram bot started in polling mode"))
+      .catch((error) => {
+        logger.error("Telegram polling stopped with error:", error);
+      })
+      .finally(() => {
+        pollingActive = false;
+      });
   } catch (error) {
     logger.error("Bot start error:", error);
   }
 }
 
 export async function stopBot(): Promise<void> {
-  if (!bot) {
+  if (!bot || !pollingActive) {
+    // Webhook rejimida bot.stop() "Bot is not running!" xatosini otadi.
     return;
   }
 
-  bot.stop("SIGTERM");
-  logger.info("Telegram bot stopped");
+  try {
+    bot.stop("SIGTERM");
+    logger.info("Telegram bot stopped");
+  } catch (error) {
+    logger.warn("Telegram bot stop error:", error);
+  }
 }
 
 function mainReplyKeyboard() {
@@ -392,7 +511,7 @@ function contactRequestKeyboard() {
 
 async function promptForContact(ctx: Context, name: string): Promise<void> {
   await ctx.reply(
-    `👋 Assalomu alaykum, <b>${name}</b>!\n\n` +
+    `👋 Assalomu alaykum, <b>${escapeHtml(name)}</b>!\n\n` +
       `💱 <b>Valyuta Tracker</b>'ga xush kelibsiz — O'zbekiston banklarining eng so'nggi kurslari shu yerda.\n\n` +
       `Davom etish uchun pastdagi 📱 tugmani bosib telefon raqamingizni ulashing.\n` +
       `<i>Raqamingiz faqat kurs xabarlari uchun ishlatiladi.</i>`,
@@ -418,8 +537,10 @@ function registerHandlers(botInstance: Telegraf): void {
   // /start va kontakt ulashishdan tashqari barcha interaktsiyalar
   // telefon raqami ulashilgan bo'lishini talab qiladi.
   botInstance.use(async (ctx, next) => {
-    // Inline query telefon darvozasidan o'tkazilmaydi (boshqa chatlarda ishlaydi).
-    if ("inline_query" in ctx.update) {
+    // Faqat oddiy xabar va tugma bosishlari darvozadan o'tadi. Inline query,
+    // my_chat_member (botni bloklash) va h.k. update'larda javob yozib bo'lmaydi
+    // (403 / chat yo'q) — ularni o'tkazib yuboramiz.
+    if (!("message" in ctx.update) && !("callback_query" in ctx.update)) {
       return next();
     }
     const msg = ctx.message;
@@ -460,7 +581,7 @@ function registerHandlers(botInstance: Telegraf): void {
     }
 
     await ctx.reply(
-      `👋 Assalomu alaykum, <b>${name}</b>!\n\n` +
+      `👋 Assalomu alaykum, <b>${escapeHtml(name)}</b>!\n\n` +
         `💱 <b>Valyuta Tracker</b>\n` +
         `${LINE}\n` +
         `📊  Eng yaxshi bank kurslari\n` +
@@ -486,8 +607,9 @@ function registerHandlers(botInstance: Telegraf): void {
     const contact = ctx.message?.contact;
     if (!ctx.from || !contact) return;
 
-    // Foydalanuvchi faqat o'z raqamini ulashishi mumkin.
-    if (contact.user_id && contact.user_id !== ctx.from.id) {
+    // Foydalanuvchi faqat o'z raqamini ulashishi mumkin (user_id'siz kontakt
+    // kartochkasi — begona raqam bo'lishi mumkin).
+    if (contact.user_id !== ctx.from.id) {
       await ctx.reply(
         `Iltimos, o'zingizning raqamingizni ulashing — pastdagi «${CONTACT_BUTTON}» tugmasi orqali.`,
         contactRequestKeyboard(),
@@ -495,18 +617,24 @@ function registerHandlers(botInstance: Telegraf): void {
       return;
     }
 
-    await trackUser(ctx, "share_contact");
+    // trackUser fonda ishlaydi — yozuv hali yaratilmagan bo'lishi mumkin,
+    // shuning uchun setPhone upsert qiladi va trackUser undan keyin chaqiriladi.
     try {
-      await userRepository.setPhone(BigInt(ctx.from.id), contact.phone_number);
+      await userRepository.setPhone(BigInt(ctx.from.id), contact.phone_number, {
+        username: ctx.from.username,
+        firstName: ctx.from.first_name,
+        lastName: ctx.from.last_name,
+      });
     } catch (error) {
       logger.error("setPhone error:", error);
     }
+    void trackUser(ctx, "share_contact");
 
     const name = ctx.from.first_name || "Foydalanuvchi";
     await ctx.reply(
-      `✅ Rahmat, <b>${name}</b>! Hammasi tayyor.\n\n` +
+      `✅ Rahmat, <b>${escapeHtml(name)}</b>! Hammasi tayyor.\n\n` +
         `Endi pastdagi tugmalar orqali kurslar, kalkulyator va banklardan foydalanishingiz mumkin 👇`,
-      mainReplyKeyboard(),
+      { parse_mode: "HTML", ...mainReplyKeyboard() },
     );
     await sendTopRates(ctx, "USD");
   });
@@ -610,7 +738,8 @@ function registerHandlers(botInstance: Telegraf): void {
 
   botInstance.action("digest:toggle", async (ctx) => {
     if (!ctx.from) return;
-    void safeAnswerCbQuery(ctx);
+    // Bu yerda bo'sh answerCbQuery chaqirilmaydi — aks holda pastdagi
+    // "yoqildi/o'chirildi" xabari ko'rinmaydi (query allaqachon javoblangan).
     const enabled = !(await getDigestState(ctx));
     try {
       await userRepository.setDailyDigest(BigInt(ctx.from.id), enabled);
@@ -746,7 +875,7 @@ function formatTopRatesMessage(board: BankBoard, currency: string): string {
     ? bestBuy
         .map(
           (b, i) =>
-            `${medals[i]} ${b.bank.nameUz} — <b>${formatRate(b.buyRate)}</b>`,
+            `${medals[i]} ${escapeHtml(b.bank.nameUz)} — <b>${formatRate(b.buyRate)}</b>`,
         )
         .join("\n")
     : "   Ma'lumot yo'q";
@@ -754,7 +883,7 @@ function formatTopRatesMessage(board: BankBoard, currency: string): string {
     ? bestSell
         .map(
           (b, i) =>
-            `${medals[i]} ${b.bank.nameUz} — <b>${formatRate(b.sellRate)}</b>`,
+            `${medals[i]} ${escapeHtml(b.bank.nameUz)} — <b>${formatRate(b.sellRate)}</b>`,
         )
         .join("\n")
     : "   Ma'lumot yo'q";
@@ -763,7 +892,7 @@ function formatTopRatesMessage(board: BankBoard, currency: string): string {
     `${flag(currency)} <b>${name} · ${currency}</b>\n` +
     `${LINE}\n` +
     `🏛 Markaziy bank:  <b>${formatRate(cbRate)}</b> so'm\n` +
-    `📅 ${board.date || ""}\n\n` +
+    `📅 ${escapeHtml(board.date)}\n\n` +
     `📈 <b>Sotib olish</b> — eng baland\n${buyLines}\n\n` +
     `📉 <b>Sotish</b> — eng arzon\n${sellLines}\n\n` +
     `🏦 ${board.reportingBanks} ta bank · narxlar so'mda`
@@ -808,12 +937,15 @@ async function sendTopRates(ctx: Context, currency = "USD"): Promise<void> {
 
 function parseCalcQuery(raw: string): { amount: number; code: string } | null {
   const text = raw.trim();
-  const match = text.match(/^([\d  .,]+)\s*([a-z$€₽']*)\s*$/i);
+  const match = text.match(/^([\d  .,]+)\s*([a-zа-яё$€₽']*)\s*$/i);
   if (!match) return null;
 
   let numRaw = match[1].replace(/[\s ]/g, "");
   if (numRaw.includes(",") && numRaw.includes(".")) {
     numRaw = numRaw.replace(/,/g, "");
+  } else if (/[.,].*[.,]/.test(numRaw)) {
+    // "1.000.000" yoki "1,000,000" — minglik ajratgichlar
+    numRaw = numRaw.replace(/[.,]/g, "");
   } else {
     numRaw = numRaw.replace(",", ".");
   }
@@ -882,13 +1014,13 @@ async function handleCalc(
     }
     if (bestSellBank) {
       parts.push(
-        `🛒 <b>Sotib olsangiz</b> · ${bestSellBank.bank.nameUz}\n` +
+        `🛒 <b>Sotib olsangiz</b> · ${escapeHtml(bestSellBank.bank.nameUz)}\n` +
           `     ${formatRate(amount * (bestSellBank.sellRate as number))} so'm`,
       );
     }
     if (bestBuyBank) {
       parts.push(
-        `💸 <b>Sotsangiz</b> · ${bestBuyBank.bank.nameUz}\n` +
+        `💸 <b>Sotsangiz</b> · ${escapeHtml(bestBuyBank.bank.nameUz)}\n` +
           `     ${formatRate(amount * (bestBuyBank.buyRate as number))} so'm`,
       );
     }
@@ -998,11 +1130,20 @@ async function sendBankDetails(
     await safeAnswerCbQuery(ctx);
 
     if (details.bank.logoUrl) {
-      await ctx.replyWithPhoto(details.bank.logoUrl, {
-        caption: text,
-        ...extra,
-      });
-      return;
+      try {
+        // Caption limiti 1024 belgi — valyutalar ko'p bo'lsa logo alohida yuboriladi.
+        if (text.length <= 1024) {
+          await ctx.replyWithPhoto(details.bank.logoUrl, {
+            caption: text,
+            ...extra,
+          });
+          return;
+        }
+        await ctx.replyWithPhoto(details.bank.logoUrl);
+      } catch (error) {
+        // Logo URL Telegram tomonidan yuklanmasa — matnni baribir yuboramiz.
+        logger.warn(`Bank logo send failed (${bankCode}):`, error);
+      }
     }
 
     await ctx.reply(text, extra);
@@ -1079,7 +1220,7 @@ export async function notifyUsersAboutRates(): Promise<void> {
     ? topBanks
         .map(
           (b, i) =>
-            `${i + 1}. <b>${b.bank.nameUz}</b>\n` +
+            `${i + 1}. <b>${escapeHtml(b.bank.nameUz)}</b>\n` +
             `   Xarid ${formatRate(b.buyRate)} | Sotish ${formatRate(b.sellRate)} so'm`,
         )
         .join("\n")
@@ -1114,15 +1255,25 @@ export async function notifyUsersAboutRates(): Promise<void> {
 
   for (const user of users) {
     try {
-      await botInstance.telegram.sendMessage(Number(user.telegramId), text, {
-        parse_mode: "HTML",
-        ...mainInlineKeyboard(),
-      });
+      await sendWithRetry(() =>
+        botInstance.telegram.sendMessage(Number(user.telegramId), text, {
+          parse_mode: "HTML",
+          ...mainInlineKeyboard(),
+        }),
+      );
       successCount++;
-      await new Promise((resolve) => setTimeout(resolve, NOTIFY_DELAY_MS));
-    } catch {
-      await userRepository.deactivateUser(user.id);
+    } catch (error) {
+      // Faqat bloklagan / o'chirilgan foydalanuvchini faolsizlantiramiz —
+      // 429 yoki tarmoq xatosi tufayli obunachini yo'qotmaslik uchun.
+      if (isUserUnreachable(error)) {
+        await userRepository.deactivateUser(user.id).catch((dbError) => {
+          logger.error("deactivateUser error:", dbError);
+        });
+      } else {
+        logger.warn(`Notification to ${user.telegramId} failed:`, error);
+      }
     }
+    await sleep(NOTIFY_DELAY_MS);
   }
 
   logger.info(`Telegram notifications sent: ${successCount}/${users.length}`);
@@ -1176,50 +1327,64 @@ export async function broadcastToUsers(
   for (const user of users) {
     const chatId = Number(user.telegramId);
     try {
-      if (buffer) {
-        if (isImage) {
-          const input: any = cachedFileId ?? { source: buffer };
-          const msg = await botInstance.telegram.sendPhoto(chatId, input, {
+      await sendWithRetry(async () => {
+        if (buffer) {
+          if (isImage) {
+            const input: any = cachedFileId ?? { source: buffer };
+            const msg = await botInstance.telegram.sendPhoto(chatId, input, {
+              caption,
+              parse_mode: "HTML",
+            });
+            if (!cachedFileId && "photo" in msg && msg.photo.length) {
+              cachedFileId = msg.photo[msg.photo.length - 1].file_id;
+            }
+          } else {
+            const input: any = cachedFileId ?? {
+              source: buffer,
+              filename: fileName,
+            };
+            const msg = await botInstance.telegram.sendDocument(chatId, input, {
+              caption,
+              parse_mode: "HTML",
+            });
+            if (!cachedFileId && "document" in msg && msg.document) {
+              cachedFileId = msg.document.file_id;
+            }
+          }
+        } else if (media?.imageUrl) {
+          await botInstance.telegram.sendPhoto(chatId, media.imageUrl, {
             caption,
             parse_mode: "HTML",
           });
-          if (!cachedFileId && "photo" in msg && msg.photo.length) {
-            cachedFileId = msg.photo[msg.photo.length - 1].file_id;
-          }
         } else {
-          const input: any = cachedFileId ?? {
-            source: buffer,
-            filename: fileName,
-          };
-          const msg = await botInstance.telegram.sendDocument(chatId, input, {
-            caption,
+          await botInstance.telegram.sendMessage(chatId, caption || "", {
             parse_mode: "HTML",
           });
-          if (!cachedFileId && "document" in msg && msg.document) {
-            cachedFileId = msg.document.file_id;
-          }
         }
-      } else if (media?.imageUrl) {
-        await botInstance.telegram.sendPhoto(chatId, media.imageUrl, {
-          caption,
-          parse_mode: "HTML",
-        });
-      } else {
-        await botInstance.telegram.sendMessage(chatId, caption || "", {
-          parse_mode: "HTML",
-        });
-      }
+      });
       sent++;
-      await new Promise((resolve) => setTimeout(resolve, NOTIFY_DELAY_MS));
     } catch (error) {
       failed++;
-      // Bloklagan / o'chirgan foydalanuvchilarni faolsizlantiramiz
-      try {
-        await userRepository.deactivateUser(user.id);
-      } catch {
-        // ignore
+      if (isUserUnreachable(error)) {
+        // Bloklagan / o'chirgan foydalanuvchilarni faolsizlantiramiz
+        try {
+          await userRepository.deactivateUser(user.id);
+        } catch {
+          // ignore
+        }
+      } else if (tgErrorCode(error) === 400) {
+        // Xato xabarning o'zida (noto'g'ri HTML, juda uzun matn, yaroqsiz rasm URL) —
+        // hammaga baribir yetmaydi; qolgan userlarni faolsizlantirmaslik uchun to'xtaymiz.
+        logger.error(
+          `📣 Broadcast aborted: ${tgErrorDescription(error) || "bad request"}`,
+        );
+        failed += users.length - sent - failed;
+        break;
+      } else {
+        logger.warn(`Broadcast to ${user.telegramId} failed:`, error);
       }
     }
+    await sleep(NOTIFY_DELAY_MS);
   }
 
   logger.info(

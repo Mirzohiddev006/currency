@@ -1,32 +1,29 @@
-// ════════════════════════════════════════════════════════════
-// ERROR STATE — Reusable error display with retry
-// ════════════════════════════════════════════════════════════
-
 import { AlertCircle, RefreshCw } from 'lucide-react';
+import { cn } from '../../lib/cn';
+import { Button } from './Button';
 
 interface Props {
   message?: string;
   onRetry?: () => void;
+  retrying?: boolean;
+  className?: string;
 }
 
-export default function ErrorState({ message = 'Xatolik yuz berdi', onRetry }: Props) {
+export default function ErrorState({ message = 'Xatolik yuz berdi', onRetry, retrying, className }: Props) {
   return (
-    <div className="flex items-center justify-center h-64">
-      <div className="card p-8 flex flex-col items-center gap-4 max-w-sm text-center">
-        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20">
-          <AlertCircle className="w-6 h-6 text-red-400" />
-        </div>
-        <div>
-          <p className="font-medium text-slate-200">Xatolik</p>
-          <p className="text-sm text-slate-400 mt-1">{message}</p>
-        </div>
-        {onRetry && (
-          <button onClick={onRetry} className="btn-secondary text-sm">
-            <RefreshCw className="w-4 h-4" />
-            Qayta urinish
-          </button>
-        )}
+    <div role="alert" className={cn('flex flex-col items-center justify-center gap-4 px-6 py-12 text-center', className)}>
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/25 bg-rose-500/10">
+        <AlertCircle className="h-6 w-6 text-rose-300" aria-hidden="true" />
       </div>
+      <div>
+        <p className="font-display font-semibold text-slate-100">Xatolik</p>
+        <p className="mt-1 max-w-sm text-sm text-slate-400">{message}</p>
+      </div>
+      {onRetry && (
+        <Button variant="secondary" size="sm" icon={RefreshCw} spinIcon loading={retrying} onClick={onRetry}>
+          Qayta urinish
+        </Button>
+      )}
     </div>
   );
 }

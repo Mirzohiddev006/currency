@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Banknote, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { Banknote, Eye, EyeOff, Lock, LogIn, Mail } from 'lucide-react';
 import { useAuthStore } from '../hooks/useAuth';
+import { errorMessage } from '../lib/format';
+import { Alert, Button, Input } from '../components/ui';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -20,88 +22,79 @@ export default function Login() {
     try {
       await login(email, password);
       navigate('/');
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Xatolik yuz berdi');
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     }
 
     setLoading(false);
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute left-1/4 top-1/4 h-96 w-96 rounded-full bg-primary-600/5 blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 h-64 w-64 rounded-full bg-primary-700/5 blur-3xl" />
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        <div className="absolute -left-24 top-1/4 h-96 w-96 rounded-full bg-amber-400/[0.07] blur-3xl" />
+        <div className="absolute -right-24 bottom-1/4 h-80 w-80 rounded-full bg-sky-500/[0.06] blur-3xl" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(148,163,184,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.04)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
       </div>
 
-      <div className="relative w-full max-w-md">
+      <div className="relative w-full max-w-[420px] animate-slide-up">
         <div className="mb-8 text-center">
-          <div className="glow mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-primary-600/30 bg-primary-600/20">
-            <Banknote className="h-8 w-8 text-primary-400" />
+          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400 text-surface-950 shadow-[0_16px_40px_-12px_rgba(251,191,36,0.6)]">
+            <Banknote className="h-7 w-7" aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-display font-bold text-slate-100">Valyuta Tracker</h1>
-          <p className="mt-1 text-sm text-slate-400">Admin paneliga kirish</p>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-50 sm:text-3xl">Valyuta Tracker</h1>
+          <p className="mt-1.5 text-sm text-slate-400">Admin paneliga kirish</p>
         </div>
 
-        <div className="card p-8">
+        <div className="rounded-2xl border border-surface-800 bg-surface-900/85 p-6 shadow-pop backdrop-blur sm:p-8">
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className="mb-2 block text-sm font-medium text-slate-300">Email</label>
-              <div className="relative">
-                <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="input pl-10"
-                  placeholder="admin@example.com"
-                  required
-                />
-              </div>
-            </div>
+            <Input
+              label="Email"
+              type="email"
+              name="email"
+              autoComplete="username"
+              inputMode="email"
+              leftIcon={Mail}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="admin@example.com"
+              required
+              autoFocus
+            />
 
-            <div>
-              <label className="mb-2 block text-sm font-medium text-slate-300">Parol</label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="input pl-10 pr-10"
-                  placeholder="********"
-                  required
-                />
+            <Input
+              label="Parol"
+              type={showPass ? 'text' : 'password'}
+              name="password"
+              autoComplete="current-password"
+              leftIcon={Lock}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="********"
+              required
+              rightSlot={
                 <button
                   type="button"
                   onClick={() => setShowPass(!showPass)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 transition-colors hover:text-slate-300"
+                  aria-label={showPass ? 'Parolni yashirish' : "Parolni ko'rsatish"}
+                  aria-pressed={showPass}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-surface-800 hover:text-slate-100"
                 >
-                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showPass ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                 </button>
-              </div>
-            </div>
+              }
+            />
 
-            {error && (
-              <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3">
-                <p className="text-sm text-red-400">{error}</p>
-              </div>
-            )}
+            {error && <Alert tone="error">{error}</Alert>}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-primary w-full justify-center py-3 text-base"
-            >
+            <Button type="submit" variant="primary" size="lg" fullWidth loading={loading} icon={LogIn}>
               {loading ? 'Kirilmoqda...' : 'Kirish'}
-            </button>
+            </Button>
           </form>
         </div>
 
-        <p className="mt-6 text-center text-xs text-slate-600">
-          O'zbekiston Banklar Valyuta Kursi © 2026
-        </p>
+        <p className="mt-6 text-center text-xs text-slate-400">O'zbekiston Banklar Valyuta Kursi © 2026</p>
       </div>
-    </div>
+    </main>
   );
 }

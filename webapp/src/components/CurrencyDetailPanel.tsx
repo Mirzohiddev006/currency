@@ -1,325 +1,208 @@
-import {
-  ArrowUpRight,
-  ArrowDownRight,
-  Minus,
-  TrendingUp,
-  TrendingDown,
-  AlertCircle,
-} from 'lucide-react';
-import { Badge } from './ui/Badge';
-import { Skeleton } from './ui/Skeleton';
+import { AlertCircle, Landmark, Star } from 'lucide-react';
+import { DetailSkeleton } from './ui/Skeleton';
 import { ErrorState } from './ui/ErrorState';
-import { BankRateRow } from './BankRateRow';
+import { EmptyState } from './ui/EmptyState';
+import { TrendBadge } from './ui/TrendBadge';
+import { CoverageBar } from './ui/CoverageBar';
+import { CopyButton } from './ui/CopyButton';
+import { RateTile } from './RateTile';
+import { BankRatesTable } from './BankRatesTable';
 import { useCurrencyDetails } from '../hooks/useCurrencyData';
-import { formatRate, formatDiff, formatDate, getCoverageColor } from '../lib/utils';
-import type { TrendDirection } from '../types';
+import { formatDateOnly, formatRate, rateToPlain, toIsoAttr } from '../lib/utils';
+import type { CurrencySummary } from '../types';
 
 interface CurrencyDetailPanelProps {
   currencyCode: string;
 }
 
-function TrendIndicator({ trend }: { trend: TrendDirection }) {
-  if (trend === 'up') {
-    return (
-      <div className="flex items-center gap-1 text-emerald-600">
-        <TrendingUp className="w-4 h-4" />
-        <span className="text-xs font-medium">O'sdi</span>
-      </div>
-    );
-  }
-  if (trend === 'down') {
-    return (
-      <div className="flex items-center gap-1 text-red-500">
-        <TrendingDown className="w-4 h-4" />
-        <span className="text-xs font-medium">Tushdi</span>
-      </div>
-    );
-  }
+function Section({
+  title,
+  aside,
+  children,
+}: {
+  title: string;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const id = `section-${title.replace(/\W+/g, '-').toLowerCase()}`;
   return (
-    <div className="flex items-center gap-1 text-slate-500">
-      <Minus className="w-4 h-4" />
-      <span className="text-xs font-medium">O'zgarmadi</span>
+    <section aria-labelledby={id}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h3 id={id} className="section-title">
+          {title}
+        </h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function StatRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+      <dt className="text-xs text-slate-600">{label}</dt>
+      <dd className="num text-sm font-semibold text-slate-900">{children}</dd>
     </div>
   );
 }
 
-function DiffBadge({ diff, trend }: { diff: number; trend: TrendDirection }) {
-  if (trend === 'up') {
-    return (
-      <Badge variant="up">
-        <ArrowUpRight className="w-3 h-3" />
-        {formatDiff(diff)}
-      </Badge>
-    );
-  }
-  if (trend === 'down') {
-    return (
-      <Badge variant="down">
-        <ArrowDownRight className="w-3 h-3" />
-        {formatDiff(diff)}
-      </Badge>
-    );
-  }
+function OfficialRateCard({ summary }: { summary: CurrencySummary }) {
   return (
-    <Badge variant="flat">
-      <Minus className="w-3 h-3" />
-      {formatDiff(diff)}
-    </Badge>
-  );
-}
-
-function LoadingSkeleton() {
-  return (
-    <div className="p-6 space-y-6">
-      {/* Summary header */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-8 w-24 rounded-lg" />
-          <Skeleton className="h-6 w-16 rounded-full" />
-        </div>
-        <Skeleton className="h-4 w-36 rounded" />
+    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-700 to-emerald-900 p-5 text-white shadow-lg shadow-emerald-900/10">
+      <Landmark
+        className="pointer-events-none absolute -right-4 -top-4 h-28 w-28 text-white/[0.07]"
+        aria-hidden="true"
+      />
+      <div className="relative flex items-start justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-100">
+          CBU rasmiy kursi
+        </p>
+        <CopyButton
+          value={rateToPlain(summary.cbRate)}
+          label={`${summary.code} CBU kursini nusxalash`}
+          className="-mr-2 -mt-2"
+        />
       </div>
-
-      {/* Rate cards grid */}
-      <div className="grid grid-cols-2 gap-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="bg-slate-50 rounded-xl p-3 space-y-2">
-            <Skeleton className="h-3 w-20 rounded" />
-            <Skeleton className="h-7 w-28 rounded" />
-          </div>
-        ))}
-      </div>
-
-      {/* Table */}
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-24 rounded" />
-        <div className="space-y-1">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full rounded-lg" />
-          ))}
-        </div>
+      <p className="relative mt-1 flex flex-wrap items-baseline gap-x-2">
+        <span className="num text-4xl font-bold tracking-tight">{formatRate(summary.cbRate)}</span>
+        <span className="text-sm font-medium text-emerald-100">UZS</span>
+      </p>
+      <div className="relative mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-emerald-100">
+        <TrendBadge trend={summary.trend} diff={summary.diff} showLabel />
+        <span>
+          Sana:{' '}
+          <time dateTime={toIsoAttr(summary.date)} className="font-medium text-white">
+            {formatDateOnly(summary.date)}
+          </time>
+        </span>
       </div>
     </div>
   );
 }
 
 export function CurrencyDetailPanel({ currencyCode }: CurrencyDetailPanelProps) {
-  const { data, isLoading, isError, refetch } = useCurrencyDetails(currencyCode);
+  const { data, isLoading, isError, isFetching, refetch } = useCurrencyDetails(currencyCode);
 
   if (isLoading) {
-    return <LoadingSkeleton />;
+    return (
+      <div role="status" aria-live="polite">
+        <span className="sr-only">Yuklanmoqda…</span>
+        <DetailSkeleton />
+      </div>
+    );
   }
 
   if (isError || !data) {
     return (
       <ErrorState
-        onRetry={refetch}
+        onRetry={() => void refetch()}
+        isRetrying={isFetching}
         description="Valyuta ma'lumotlarini yuklashda xatolik. Qayta urinib ko'ring."
         className="py-20"
       />
     );
   }
 
-  const { data: details } = data;
-  const summary = details.summary;
-  const rows = details.rows ?? [];
-  const missingBanks = details.missingBanks ?? [];
-
-  const activeBanks = rows.filter((r) => r.hasRate);
-  const coverageColor = summary ? getCoverageColor(summary.coveragePercent) : 'bg-slate-300';
+  const { summary, rows = [], missingBanks = [] } = data.data;
+  const activeCount = rows.filter((r) => r.hasRate).length;
 
   return (
-    <div className="animate-[fadeIn_0.2s_ease-in-out]">
-      {/* Currency Header */}
+    <div className="space-y-7 p-4 motion-safe:animate-fade-in sm:p-6">
       {summary && (
-        <div className="px-6 py-5 bg-gradient-to-r from-emerald-50/80 to-white border-b border-slate-100">
-          <div className="flex items-start justify-between mb-1">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-3xl font-bold text-slate-900">{summary.code}</span>
-                <DiffBadge diff={summary.diff} trend={summary.trend} />
-              </div>
-              <p className="text-sm text-slate-500 mt-0.5">{summary.currency}</p>
-            </div>
-            <TrendIndicator trend={summary.trend} />
-          </div>
-          <p className="text-xs text-slate-400 mt-2 flex items-center gap-1">
-            <span>Sana:</span>
-            <span className="font-medium text-slate-500">{formatDate(summary.date)}</span>
-          </p>
-        </div>
-      )}
+        <>
+          <OfficialRateCard summary={summary} />
 
-      <div className="px-6 py-5 space-y-6">
-        {/* Summary Stats */}
-        {summary && (
-          <section>
-            <h3 className="section-title">Asosiy ko'rsatkichlar</h3>
+          <Section title="Asosiy ko'rsatkichlar">
             <div className="grid grid-cols-2 gap-2.5">
-              {/* CBU Rate */}
-              <div className="col-span-2 bg-emerald-600 rounded-xl p-4 text-white">
-                <p className="text-xs font-medium text-emerald-200 uppercase tracking-wider">
-                  CBU rasmiy kursi
-                </p>
-                <p className="text-3xl font-bold tabular-nums mt-1">
-                  {formatRate(summary.cbRate, 2)}
-                </p>
-                {summary.nominal > 1 && (
-                  <p className="text-xs text-emerald-200 mt-0.5">
-                    {summary.nominal} {summary.code} uchun UZS
-                  </p>
-                )}
-              </div>
-
-              {/* Best Buy */}
-              <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3">
-                <p className="rate-label">Eng yaxshi xarid</p>
-                <p className="text-xl font-bold text-emerald-700 tabular-nums mt-1">
-                  {formatRate(summary.bestBuy, 2)}
+              <RateTile kind="buy" size="md" label="Eng yaxshi xarid" value={summary.bestBuy} />
+              <RateTile kind="sell" size="md" label="Eng yaxshi sotish" value={summary.bestSell} />
+              <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3">
+                <p className="text-xs font-medium text-slate-600">O'rtacha xarid</p>
+                <p className="num mt-0.5 text-lg font-semibold text-slate-900">
+                  {formatRate(summary.averageBuy)}
                 </p>
               </div>
-
-              {/* Best Sell */}
-              <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                <p className="rate-label">Eng yaxshi sotish</p>
-                <p className="text-xl font-bold text-slate-700 tabular-nums mt-1">
-                  {formatRate(summary.bestSell, 2)}
-                </p>
-              </div>
-
-              {/* Average Buy */}
-              <div className="bg-white border border-slate-200 rounded-xl p-3">
-                <p className="rate-label">O'rtacha xarid</p>
-                <p className="text-lg font-bold text-emerald-600 tabular-nums mt-1">
-                  {formatRate(summary.averageBuy, 2)}
-                </p>
-              </div>
-
-              {/* Average Sell */}
-              <div className="bg-white border border-slate-200 rounded-xl p-3">
-                <p className="rate-label">O'rtacha sotish</p>
-                <p className="text-lg font-bold text-slate-700 tabular-nums mt-1">
-                  {formatRate(summary.averageSell, 2)}
+              <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3">
+                <p className="text-xs font-medium text-slate-600">O'rtacha sotish</p>
+                <p className="num mt-0.5 text-lg font-semibold text-slate-900">
+                  {formatRate(summary.averageSell)}
                 </p>
               </div>
             </div>
-          </section>
-        )}
+          </Section>
 
-        {/* Quick Stats Row */}
-        {summary && (
-          <section>
-            <h3 className="section-title">Statistika</h3>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-3 py-2.5">
-                <span className="text-xs text-slate-500">Nominal</span>
-                <span className="text-sm font-semibold text-slate-700 tabular-nums">
-                  {summary.nominal}
-                </span>
-              </div>
-              <div className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-3 py-2.5">
-                <span className="text-xs text-slate-500">O'zgarish</span>
-                <DiffBadge diff={summary.diff} trend={summary.trend} />
-              </div>
-              <div className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-3 py-2.5">
-                <span className="text-xs text-slate-500">Hisobot bergan</span>
-                <span className="text-sm font-semibold text-slate-700">
+          <Section title="Statistika">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <dl className="grid grid-cols-2 gap-px bg-slate-100 [&>*]:bg-white">
+                <StatRow label="Nominal">{summary.nominal}</StatRow>
+                <StatRow label="O'zgarish">
+                  <TrendBadge trend={summary.trend} diff={summary.diff} />
+                </StatRow>
+                <StatRow label="Hisobot bergan">
                   {summary.reportingBanks}/{summary.totalBanks}
-                </span>
-              </div>
-              <div className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-3 py-2.5">
-                <span className="text-xs text-slate-500">Qamrov</span>
-                <span className="text-sm font-semibold text-slate-700">
-                  {summary.coveragePercent}%
-                </span>
-              </div>
-            </div>
-
-            {/* Coverage bar */}
-            <div className="mt-3">
-              <div className="coverage-bar">
-                <div
-                  className={`coverage-fill ${coverageColor}`}
-                  style={{ width: `${Math.min(summary.coveragePercent, 100)}%` }}
+                </StatRow>
+                <StatRow label="Qamrov">{summary.coveragePercent}%</StatRow>
+              </dl>
+              <div className="border-t border-slate-100 px-3 py-3">
+                <CoverageBar
+                  percent={summary.coveragePercent}
+                  label={`${summary.code} bo'yicha banklar qamrovi`}
                 />
               </div>
             </div>
-          </section>
-        )}
+          </Section>
+        </>
+      )}
 
-        {/* Bank Rates Table */}
-        {rows.length > 0 && (
-          <section>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="section-title mb-0">Bank kurslari</h3>
-              <span className="text-xs text-slate-400 font-medium">
-                {activeBanks.length} ta faol
-              </span>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200">
-                      <th className="py-2.5 pl-4 pr-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                        Bank
-                      </th>
-                      <th className="py-2.5 px-2 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">
-                        Xarid
-                      </th>
-                      <th className="py-2.5 px-2 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">
-                        Sotish
-                      </th>
-                      <th className="py-2.5 px-2 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">
-                        Spread
-                      </th>
-                      <th className="py-2.5 pl-2 pr-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-center">
-                        <span className="sr-only">Holat</span>✓
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row, index) => (
-                      <BankRateRow key={row.bank.id} row={row} index={index} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Missing Banks */}
-        {missingBanks.length > 0 && (
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <h3 className="section-title mb-0">Ma'lumot bermagan</h3>
-              <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
-              <span className="text-xs text-slate-400">{missingBanks.length} ta</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {missingBanks.map((bank) => (
-                <span
-                  key={bank}
-                  className="inline-block text-xs text-slate-400 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-1"
-                >
-                  {bank}
-                </span>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Empty state */}
-        {rows.length === 0 && (
-          <div className="text-center py-8">
-            <p className="text-sm text-slate-500">
-              Bu valyuta uchun bank ma'lumotlari mavjud emas
+      {rows.length > 0 ? (
+        <Section
+          title="Bank kurslari"
+          aside={
+            <span className="num text-xs font-medium text-slate-600">{activeCount} ta faol</span>
+          }
+        >
+          <BankRatesTable
+            rows={rows}
+            bestBuy={summary?.bestBuy ?? null}
+            bestSell={summary?.bestSell ?? null}
+          />
+          {summary && (summary.bestBuy !== null || summary.bestSell !== null) && (
+            <p className="mt-2 flex items-center gap-1 text-xs text-slate-600">
+              <Star className="h-3.5 w-3.5 fill-current text-emerald-700" aria-hidden="true" />
+              eng yaxshi kurs
             </p>
-          </div>
-        )}
-      </div>
+          )}
+        </Section>
+      ) : (
+        <EmptyState
+          title="Bank kurslari"
+          description="Bu valyuta uchun bank ma'lumotlari mavjud emas"
+        />
+      )}
+
+      {missingBanks.length > 0 && (
+        <Section
+          title="Ma'lumot bermagan"
+          aside={
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800">
+              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="num">{missingBanks.length} ta</span>
+            </span>
+          }
+        >
+          <ul className="flex flex-wrap gap-1.5">
+            {missingBanks.map((bank) => (
+              <li
+                key={bank}
+                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+              >
+                {bank}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
     </div>
   );
 }

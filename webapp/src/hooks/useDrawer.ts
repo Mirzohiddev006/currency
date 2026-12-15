@@ -1,35 +1,40 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 
+const CLOSE_ANIMATION_MS = 300;
+
+/**
+ * Drawer open/close state + selected currency.
+ * Keyboard (Esc), focus trap and scroll lock live in the Drawer component itself.
+ */
 export function useDrawer() {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedCurrency, setSelectedCurrency] = useState<string | null>(null);
+  const clearTimer = useRef<number | null>(null);
+
+  const cancelPendingClear = () => {
+    if (clearTimer.current !== null) {
+      window.clearTimeout(clearTimer.current);
+      clearTimer.current = null;
+    }
+  };
 
   const open = useCallback((currency: string) => {
+    // Re-opening within the close animation must not wipe the new selection.
+    cancelPendingClear();
     setSelectedCurrency(currency);
     setIsOpen(true);
   }, []);
 
   const close = useCallback(() => {
     setIsOpen(false);
-    setTimeout(() => setSelectedCurrency(null), 300);
+    cancelPendingClear();
+    clearTimer.current = window.setTimeout(() => {
+      setSelectedCurrency(null);
+      clearTimer.current = null;
+    }, CLOSE_ANIMATION_MS);
   }, []);
 
-  // ESC key support
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) close();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [isOpen, close]);
-
-  // Body scroll lock
-  useEffect(() => {
-    document.body.style.overflow = isOpen ? 'hidden' : '';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
+  useEffect(() => cancelPendingClear, []);
 
   return { isOpen, selectedCurrency, open, close };
 }
