@@ -5,6 +5,7 @@
 import cron from 'node-cron';
 import { logger } from '../config/logger';
 import { ratesService } from './rates.service';
+import { fetchCBURateForDate } from '../scrapers/cbu.scraper';
 import { env } from '../config/env';
 import { notifyUsersAboutRates } from './telegram.service';
 import { SchedulerStatus } from '../types';
@@ -14,9 +15,39 @@ let lastRun: Date | null = null;
 
 // Scrape har soatda ishlaydi, lekin foydalanuvchilarga xabar faqat shu
 // Toshkent soatlarida yuboriladi (har soatda spam bo'lmasligi uchun).
-const NOTIFY_HOURS = [9, 16];
+const NOTIFY_HOURS = [9];
 // SCRAPE_INTERVAL soatiga bir martadan tez-tez bo'lsa ham, bir slotga bitta xabar.
 let lastNotifiedSlot: string | null = null;
+
+// CBU ertangi kursni ish kunlari 17:30 da e'lon qiladi. 17:30–18:00 orasida
+// har daqiqada tekshiramiz va kurs chiqishi bilan bir marta xabar beramiz.
+const TOMORROW_CHECK_CRONS = ['30-59 17 * * *', '0 18 * * *'];
+let isCheckingTomorrow = false;
+let lastTomorrowDate: string | null = null;
+
+export async function checkTomorrowRate(): Promise<void> {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleDateString(
+    'en-CA',
+    { timeZone: 'Asia/Tashkent' }
+  );
+  if (isCheckingTomorrow || lastTomorrowDate === tomorrow) return;
+
+  isCheckingTomorrow = true;
+  try {
+    const cbRate = await fetchCBURateForDate('USD', tomorrow);
+    if (cbRate === null) {
+      logger.info(`⏳ CBU: ${tomorrow} kursi hali e'lon qilinmagan`);
+      return;
+    }
+    if (await notifyUsersAboutRates({ isoDate: tomorrow, cbRate })) {
+      lastTomorrowDate = tomorrow;
+    }
+  } catch (error) {
+    logger.error('❌ Tomorrow rate notification error:', error);
+  } finally {
+    isCheckingTomorrow = false;
+  }
+}
 
 export function startScheduler(): void {
   const cronExpression = env.SCRAPE_INTERVAL;
@@ -43,7 +74,7 @@ export function startScheduler(): void {
         `Duration: ${result.totalDuration}ms. Errors: ${result.errors.length}`
       );
 
-      // Notify only at the configured Tashkent hours (09:00 & 16:00).
+      // Notify only at the configured Tashkent hours (09:00).
       const now = new Date();
       const tashkentHour =
         Number(
@@ -76,6 +107,10 @@ export function startScheduler(): void {
     // server's UTC. So "0 9,16 * * *" means 09:00 and 16:00 in Tashkent.
     timezone: 'Asia/Tashkent',
   });
+
+  for (const expression of TOMORROW_CHECK_CRONS) {
+    cron.schedule(expression, checkTomorrowRate, { timezone: 'Asia/Tashkent' });
+  }
 
   logger.info(`✅ Scheduler started. Cron: "${cronExpression}" (Asia/Tashkent)`);
 }

@@ -86,6 +86,13 @@ export class UserRepository {
     });
   }
 
+  async markTomorrowRateSent(id: string, isoDate: string) {
+    return prisma.telegramUser.update({
+      where: { id },
+      data: { lastTomorrowRateDate: isoDate },
+    });
+  }
+
   async findByTelegramId(telegramId: bigint) {
     return prisma.telegramUser.findUnique({ where: { telegramId } });
   }

@@ -31,6 +31,8 @@ model TelegramUser {
   phone        String?
   isActive     Boolean  @default(true) @map("is_active")
   dailyDigest  Boolean  @default(true) @map("daily_digest")
+  // Ertangi kurs xabari oxirgi marta qaysi sana (YYYY-MM-DD) uchun yuborilgan
+  lastTomorrowRateDate String? @map("last_tomorrow_rate_date")
   language     String   @default("uz")
   subscribedAt DateTime @default(now()) @map("subscribed_at")
   lastActiveAt DateTime @default(now()) @map("last_active_at")
