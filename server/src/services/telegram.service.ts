@@ -1194,24 +1194,35 @@ async function maybeRefreshForNewUser(): Promise<void> {
   }
 }
 
-export async function notifyUsersAboutRates(): Promise<void> {
+// `tomorrow` berilsa — kechki xabar: ertangi rasmiy kurs. Yuborilgan sana har bir
+// foydalanuvchida saqlanadi, server qayta ishga tushsa ham xabar takrorlanmaydi.
+// Xabar tayyorlab bo'lmasa false qaytaradi.
+export async function notifyUsersAboutRates(tomorrow?: {
+  isoDate: string;
+  cbRate: number;
+}): Promise<boolean> {
   if (!isTelegramBotConfigured()) {
-    return;
+    return true;
   }
 
   const botInstance = getBot();
-  const users = await userRepository.getDigestSubscribers();
+  const users = (await userRepository.getDigestSubscribers()).filter(
+    (user) => !tomorrow || user.lastTomorrowRateDate !== tomorrow.isoDate,
+  );
 
   let board: BankBoard;
   try {
     board = await ratesService.getBankBoard("USD");
   } catch (error) {
     logger.error("Failed to build USD board for notifications:", error);
-    return;
+    return false;
   }
 
   // Markaziy bank USD kursi
-  const cbRate = board.banks.find((b) => b.cbRate !== null)?.cbRate ?? null;
+  const cbRate =
+    tomorrow?.cbRate ??
+    board.banks.find((b) => b.cbRate !== null)?.cbRate ??
+    null;
 
   // Eng yirik 5 ta hisobot bergan bank (kursi mavjudlari)
   const topBanks = board.banks.filter((b) => b.hasRate).slice(0, 5);
@@ -1240,15 +1251,20 @@ export async function notifyUsersAboutRates(): Promise<void> {
   // sanasi; agar bugungidan farq qilsa, qavs ichida ko'rsatamiz.
   const isCbDate = /^\d{2}\.\d{2}\.\d{4}$/.test(board.date || "");
   const cbDateNote =
-    isCbDate && board.date !== todayStr
+    !tomorrow && isCbDate && board.date !== todayStr
       ? ` (${board.date} dagi rasmiy kurs)`
       : "";
 
+  const title = tomorrow ? "Dollar (USD) ertangi kursi" : "Dollar (USD) kursi";
+  const dateStr = tomorrow
+    ? tomorrow.isoDate.split("-").reverse().join(".")
+    : todayStr;
+
   const text =
-    `\u{1F4B5} <b>Dollar (USD) kursi</b>\n` +
-    `\u{1F4C5} ${todayStr}\n\n` +
+    `\u{1F4B5} <b>${title}</b>\n` +
+    `\u{1F4C5} ${dateStr}\n\n` +
     `\u{1F3E6} <b>Markaziy bank:</b> ${formatRate(cbRate)} so'm${cbDateNote}\n\n` +
-    `\u{1F4CA} <b>Eng yirik 5 bank:</b>\n` +
+    `\u{1F4CA} <b>Eng yirik 5 bank${tomorrow ? " (bugungi kurs)" : ""}:</b>\n` +
     bankLines;
 
   let successCount = 0;
@@ -1262,6 +1278,13 @@ export async function notifyUsersAboutRates(): Promise<void> {
         }),
       );
       successCount++;
+      if (tomorrow) {
+        await userRepository
+          .markTomorrowRateSent(user.id, tomorrow.isoDate)
+          .catch((dbError) => {
+            logger.error("markTomorrowRateSent error:", dbError);
+          });
+      }
     } catch (error) {
       // Faqat bloklagan / o'chirilgan foydalanuvchini faolsizlantiramiz —
       // 429 yoki tarmoq xatosi tufayli obunachini yo'qotmaslik uchun.
@@ -1277,6 +1300,7 @@ export async function notifyUsersAboutRates(): Promise<void> {
   }
 
   logger.info(`Telegram notifications sent: ${successCount}/${users.length}`);
+  return true;
 }
 
 export interface BroadcastResult {

@@ -131,7 +131,7 @@ async function bootstrap() {
     startKeepAlive();
 
     // ── Initial data load ──────────────────────────────
-    // The scheduler only scrapes on its cron (09:00 & 16:00). On a
+    // The scheduler only scrapes on its cron (SCRAPE_INTERVAL). On a
     // fresh deploy the bank rates may be missing until then, so do one
     // background scrape on boot if there are no bank rates yet.
     // NB: CBU rows are stored with only cbRate set (buy/sell = null),

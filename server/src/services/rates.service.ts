@@ -242,7 +242,7 @@ export class RatesService {
       let cbuRates;
       try {
         cbuRates = await fetchCBURates();
-        // 09:00/16:00 xabari va sayt CBU kursini shu xotira keshidan oladi.
+        // 09:00 xabari va sayt CBU kursini shu xotira keshidan oladi.
         // Uni hozir olingan yangi kurs bilan yangilaymiz, aks holda xabar
         // kechagi (eskirgan) keshdagi kursni yuborib yuboradi.
         cbuSnapshotCache = { data: sortCbuByPriority(cbuRates), at: Date.now() };

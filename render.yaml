@@ -40,7 +40,7 @@ services:
         value: "*"
       - key: CBU_API_URL
         value: https://cbu.uz/uz/arkhiv-kursov-valyut/json/
-      # Har kuni ertalab 9:00 va kechqurun 16:00 (Toshkent vaqti)
+      # Har soatda yangilanadi (Toshkent vaqti)
       - key: SCRAPE_INTERVAL
         value: 0 * * * *
       # Admin panelga kirish — DEPLOYDAN KEYIN PAROLNI O'ZGARTIRING!
