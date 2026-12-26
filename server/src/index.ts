@@ -57,6 +57,9 @@ const apiLimiter = rateLimit({
   message: { success: false, message: 'Juda ko\'p so\'rovlar. 15 daqiqadan keyin qayta urinib ko\'ring.' },
   standardHeaders: true,
   legacyHeaders: false,
+  // Telegram webhook bir nechta IP'dan keladi — 100 so'rov/15 daqiqa limitiga
+  // tushsa 429 qaytadi va bot javob bermay qoladi.
+  skip: (req) => req.path === '/bot/webhook',
 });
 
 const authLimiter = rateLimit({
@@ -128,7 +131,7 @@ async function bootstrap() {
     startKeepAlive();
 
     // ── Initial data load ──────────────────────────────
-    // The scheduler only scrapes on its cron (09:00 & 16:00). On a
+    // The scheduler only scrapes on its cron (SCRAPE_INTERVAL). On a
     // fresh deploy the bank rates may be missing until then, so do one
     // background scrape on boot if there are no bank rates yet.
     // NB: CBU rows are stored with only cbRate set (buy/sell = null),
@@ -153,13 +156,18 @@ async function bootstrap() {
     }
 
     // ── Graceful Shutdown ──────────────────────────────
+    let shuttingDown = false;
     const shutdown = async (signal: string) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
       logger.info(`${signal} received, shutting down gracefully...`);
 
+      // Botni avval to'xtatamiz — yangi update qabul qilinmasin.
+      stopKeepAlive();
+      await stopBot();
+
       server.close(async () => {
-        stopKeepAlive();
-        await stopBot();
-        await prisma.$disconnect();
+        await prisma.$disconnect().catch(() => undefined);
         logger.info('👋 Server shut down gracefully');
         process.exit(0);
       });

@@ -11,9 +11,8 @@ import axios from 'axios';
 import { logger } from '../config/logger';
 import { env } from '../config/env';
 
-// Render har bir web service'ga RENDER_EXTERNAL_URL ni avtomatik beradi.
-// Lokal yoki boshqa hosting bo'lsa, KEEPALIVE_URL ni qo'lda kiritish mumkin.
-const SELF_URL = env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL;
+// Faqat KEEPALIVE_URL aniq berilganda ishlaydi (VPS'da kerak emas — o'chiq).
+const SELF_URL = env.KEEPALIVE_URL?.trim();
 
 // 14 daqiqa < Render'ning 15 daqiqalik uyqu chegarasi
 const PING_INTERVAL_MS = 14 * 60 * 1000;
@@ -28,9 +27,7 @@ export function startKeepAlive(): void {
   }
 
   if (!SELF_URL) {
-    logger.warn(
-      '⚠️  Keep-alive disabled: RENDER_EXTERNAL_URL/KEEPALIVE_URL topilmadi'
-    );
+    logger.info('💤 Keep-alive disabled (KEEPALIVE_URL not set)');
     return;
   }
 

@@ -1,21 +1,32 @@
-// ════════════════════════════════════════════════════════════
-// LOADING SPINNER — Reusable loading indicator
-// ════════════════════════════════════════════════════════════
-
-import { RefreshCw } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { cn } from '../../lib/cn';
 
 interface Props {
   message?: string;
   className?: string;
+  size?: 'sm' | 'md';
 }
 
-export default function LoadingSpinner({ message = 'Yuklanmoqda...', className = '' }: Props) {
+/** Centered spinner with a live-region label. */
+export default function LoadingSpinner({ message = 'Yuklanmoqda...', className, size = 'md' }: Props) {
   return (
-    <div className={`flex items-center justify-center h-64 ${className}`}>
+    <div role="status" aria-live="polite" className={cn('flex items-center justify-center py-12', className)}>
       <div className="flex flex-col items-center gap-3">
-        <RefreshCw className="w-6 h-6 animate-spin text-primary-400" />
+        <Loader2
+          className={cn('animate-spin text-amber-300', size === 'sm' ? 'h-5 w-5' : 'h-7 w-7')}
+          aria-hidden="true"
+        />
         <span className="text-sm text-slate-400">{message}</span>
       </div>
     </div>
+  );
+}
+
+export function Spinner({ className, label = 'Yuklanmoqda...' }: { className?: string; label?: string }) {
+  return (
+    <span role="status" className="inline-flex">
+      <Loader2 className={cn('h-4 w-4 animate-spin', className)} aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+    </span>
   );
 }

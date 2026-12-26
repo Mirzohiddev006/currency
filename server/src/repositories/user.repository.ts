@@ -60,10 +60,16 @@ export class UserRepository {
     });
   }
 
-  async setPhone(telegramId: bigint, phone: string) {
-    return prisma.telegramUser.update({
+  async setPhone(
+    telegramId: bigint,
+    phone: string,
+    profile: { username?: string; firstName?: string; lastName?: string } = {},
+  ) {
+    // upsert: foydalanuvchi yozuvi hali yaratilmagan bo'lsa ham raqam saqlanadi.
+    return prisma.telegramUser.upsert({
       where: { telegramId },
-      data: { phone, lastActiveAt: new Date(), isActive: true },
+      update: { phone, lastActiveAt: new Date(), isActive: true },
+      create: { telegramId, phone, ...profile },
     });
   }
 
@@ -77,6 +83,13 @@ export class UserRepository {
   async getDigestSubscribers() {
     return prisma.telegramUser.findMany({
       where: { isActive: true, dailyDigest: true },
+    });
+  }
+
+  async markTomorrowRateSent(id: string, isoDate: string) {
+    return prisma.telegramUser.update({
+      where: { id },
+      data: { lastTomorrowRateDate: isoDate },
     });
   }
 

@@ -1,37 +1,42 @@
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 interface ErrorStateProps {
   title?: string;
   description?: string;
   onRetry?: () => void;
+  isRetrying?: boolean;
   className?: string;
 }
 
 export function ErrorState({
   title = 'Xatolik yuz berdi',
-  description = 'Ma\'lumotlarni yuklashda muammo bo\'ldi. Iltimos, qayta urinib ko\'ring.',
+  description = "Ma'lumotlarni yuklashda muammo bo'ldi. Iltimos, qayta urinib ko'ring.",
   onRetry,
+  isRetrying,
   className,
 }: ErrorStateProps) {
   return (
     <div
-      className={cn(
-        'flex flex-col items-center justify-center py-16 px-4 text-center',
-        className
-      )}
+      role="alert"
+      className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}
     >
-      <div className="w-16 h-16 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center mb-4">
-        <AlertCircle className="w-8 h-8 text-red-400" />
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200">
+        <AlertTriangle className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h3 className="text-base font-semibold text-slate-700 mb-1">{title}</h3>
-      <p className="text-sm text-slate-500 max-w-xs mb-6">{description}</p>
+      <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+      <p className="mt-1 max-w-sm text-sm text-slate-600">{description}</p>
       {onRetry && (
         <button
+          type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors duration-200 shadow-sm"
+          disabled={isRetrying}
+          className="btn-primary mt-6 disabled:cursor-wait disabled:opacity-70"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw
+            className={cn('h-4 w-4', isRetrying && 'motion-safe:animate-spin')}
+            aria-hidden="true"
+          />
           Qayta yuklash
         </button>
       )}

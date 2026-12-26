@@ -1,0 +1,21 @@
+# Ixtiyoriy: server'da domen + HTTPS bo'lsa, tashqi (host) nginx uchun namuna.
+# 1) docker-compose'da WEB_PORT=8080 qiling (80 portni host nginx oladi)
+# 2) Bu faylni /etc/nginx/sites-available/currency ga ko'chiring, domenni almashtiring
+# 3) sudo certbot --nginx -d currency.example.uz
+# 4) .env da TELEGRAM_WEBHOOK_URL=https://currency.example.uz (ixtiyoriy, bo'sh qolsa polling)
+
+server {
+  listen 80;
+  server_name currency.example.uz;
+
+  client_max_body_size 25m;
+
+  location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}

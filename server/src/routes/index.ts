@@ -23,7 +23,11 @@ import { asyncHandler } from "../lib/async-handler";
 import { logger } from "../config/logger";
 import { authMiddleware } from "../middleware/auth";
 import { validate } from "../middleware/validate";
-import { getBot, isTelegramBotConfigured } from "../services/telegram.service";
+import {
+  getBot,
+  getWebhookSecret,
+  isTelegramBotConfigured,
+} from "../services/telegram.service";
 import {
   analyticsQuerySchema,
   bankCodeParamsSchema,
@@ -127,12 +131,19 @@ router.post("/bot/webhook", (req, res) => {
     });
   }
 
+  // setWebhook'da berilgan secret_token — begona so'rovlarni rad etamiz.
+  if (req.get("X-Telegram-Bot-Api-Secret-Token") !== getWebhookSecret()) {
+    return res.sendStatus(401);
+  }
+
   try {
     const bot = getBot();
-    logger.info("Telegram webhook received");
+    logger.debug("Telegram webhook received");
     // Log size only to avoid huge payloads in logs
     logger.debug(`Webhook payload keys: ${Object.keys(req.body || {}).length}`);
-    bot.handleUpdate(req.body);
+    bot.handleUpdate(req.body).catch((error) => {
+      logger.error("Telegram webhook update error:", error);
+    });
     return res.sendStatus(200);
   } catch {
     return res.sendStatus(500);

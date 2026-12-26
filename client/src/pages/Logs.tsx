@@ -1,93 +1,134 @@
 import { useEffect, useState } from 'react';
-import { ScrollText, RefreshCw, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { RefreshCw, ScrollText } from 'lucide-react';
+import { format } from 'date-fns';
 import { api } from '../lib/api';
-import { formatDistanceToNow, format } from 'date-fns';
+import { EMPTY_TEXT } from '../lib/empty';
+import type { ScrapeLog } from '../types';
+import PageHeader, { Page } from '../components/layout/PageHeader';
+import ScrapeStatusBadge from '../components/ScrapeStatusBadge';
+import { Badge, Button, Card, EmptyState, ErrorState, Skeleton } from '../components/ui';
+
+/** Local calendar day (yyyy-MM-dd) — the time column is local too, so groups must match it. */
+function localDay(iso: string): string {
+  return format(new Date(iso), 'yyyy-MM-dd');
+}
 
 export default function Logs() {
-  const [logs, setLogs] = useState<any[]>([]);
+  const [logs, setLogs] = useState<ScrapeLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
       const { data } = await api.get('/admin/logs?limit=100');
       setLogs(data.data);
-    } catch {}
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
+    }
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+  }, []);
 
-  const grouped = logs.reduce((acc: Record<string, any[]>, log) => {
-    const day = log.createdAt.slice(0, 10);
+  const grouped = logs.reduce((acc: Record<string, ScrapeLog[]>, log) => {
+    const day = localDay(log.createdAt);
     acc[day] = acc[day] || [];
     acc[day].push(log);
     return acc;
   }, {});
 
-  return (
-    <div className="p-6 space-y-6 animate-slide-up">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-display font-bold text-slate-100">Scraping Loglari</h1>
-        <button onClick={load} className="btn-secondary">
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Yangilash
-        </button>
-      </div>
+  const days = Object.entries(grouped).sort(([a], [b]) => b.localeCompare(a));
+  const initialLoading = loading && !logs.length;
 
-      <div className="space-y-6">
-        {Object.entries(grouped)
-          .sort(([a], [b]) => b.localeCompare(a))
-          .map(([day, dayLogs]) => {
+  return (
+    <Page>
+      <PageHeader
+        title="Scraping Loglari"
+        actions={
+          <Button icon={RefreshCw} spinIcon loading={loading} onClick={load}>
+            Yangilash
+          </Button>
+        }
+      />
+
+      {initialLoading ? (
+        <Card className="space-y-3 p-5">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </Card>
+      ) : loadFailed && !loading ? (
+        <Card>
+          <ErrorState onRetry={load} />
+        </Card>
+      ) : !days.length ? (
+        <EmptyState icon={ScrollText} message={EMPTY_TEXT} />
+      ) : (
+        <div className="space-y-6">
+          {days.map(([day, dayLogs]) => {
             const success = dayLogs.filter((l) => l.status === 'SUCCESS').length;
             const failed = dayLogs.filter((l) => l.status !== 'SUCCESS').length;
+            const headingId = `logs-${day}`;
 
             return (
-              <div key={day}>
-                <div className="flex items-center gap-3 mb-3">
-                  <p className="text-sm font-medium text-slate-400">{format(new Date(day), 'dd MMMM yyyy')}</p>
+              <Card key={day} aria-labelledby={headingId}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-surface-800 px-5 py-3.5 sm:px-6">
+                  <h2 id={headingId} className="font-display text-sm font-semibold text-slate-100">
+                    <time dateTime={day}>{format(new Date(`${day}T00:00:00`), 'dd MMMM yyyy')}</time>
+                  </h2>
                   <div className="flex items-center gap-2">
-                    <span className="badge-success">{success} muvaffaqiyat</span>
-                    {failed > 0 && <span className="badge-error">{failed} xatolik</span>}
+                    <Badge tone="success" mono>
+                      {success} muvaffaqiyat
+                    </Badge>
+                    {failed > 0 && (
+                      <Badge tone="danger" mono>
+                        {failed} xatolik
+                      </Badge>
+                    )}
                   </div>
                 </div>
 
-                <div className="card divide-y divide-surface-800">
+                <ul className="divide-y divide-surface-800/80">
                   {dayLogs.map((log, i) => (
-                    <div key={i} className="flex items-center gap-4 p-4 hover:bg-surface-800/40 transition-colors">
-                      <div className="flex-shrink-0">
-                        {log.status === 'SUCCESS' ? (
-                          <CheckCircle className="w-4 h-4 text-emerald-400" />
-                        ) : log.status === 'PARTIAL' ? (
-                          <AlertCircle className="w-4 h-4 text-amber-400" />
-                        ) : (
-                          <XCircle className="w-4 h-4 text-red-400" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-3">
-                          <span className="font-mono text-sm text-slate-200">{log.bankCode}</span>
-                          {log.ratesCount && (
-                            <span className="text-xs text-slate-500">{log.ratesCount} kurs</span>
+                    <li
+                      key={log.id || i}
+                      className="flex flex-col gap-2 px-5 py-3 transition-colors hover:bg-surface-800/30 sm:flex-row sm:items-center sm:gap-4 sm:px-6"
+                    >
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                          <span className="font-mono text-sm font-medium text-slate-100">{log.bankCode}</span>
+                          <ScrapeStatusBadge status={log.status} />
+                          {log.ratesCount != null && log.ratesCount > 0 && (
+                            <span className="num text-xs text-slate-400">{log.ratesCount} kurs</span>
                           )}
-                          {log.duration && (
-                            <span className="text-xs text-slate-500 font-mono">{log.duration}ms</span>
+                          {log.duration != null && log.duration > 0 && (
+                            <span className="num text-xs text-slate-400">{log.duration}ms</span>
                           )}
                         </div>
                         {log.message && (
-                          <p className="text-xs text-red-400 mt-0.5 truncate">{log.message}</p>
+                          <p className="line-clamp-2 break-words text-xs text-rose-300" title={log.message}>
+                            {log.message}
+                          </p>
                         )}
                       </div>
-                      <span className="text-xs text-slate-500 flex-shrink-0">
+                      <time
+                        dateTime={log.createdAt}
+                        className="num flex-shrink-0 text-xs text-slate-400 sm:text-right"
+                      >
                         {format(new Date(log.createdAt), 'HH:mm:ss')}
-                      </span>
-                    </div>
+                      </time>
+                    </li>
                   ))}
-                </div>
-              </div>
+                </ul>
+              </Card>
             );
           })}
-      </div>
-    </div>
+        </div>
+      )}
+    </Page>
   );
 }

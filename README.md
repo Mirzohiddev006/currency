@@ -23,22 +23,9 @@ docker compose logs -f
 - API: http://localhost/api
 - PostgreSQL: localhost:5432
 
-### 2. Render.com ga joylashtirish
+### 2. VPS serverga joylashtirish
 
-1. GitHub repongizni yarating va kodlarni yuklang
-2. Render.com da yangi "Web Service" yarating
-3. Repongizni ulang
-4. Quyidagi environment variables ni sozlang:
-   - `POSTGRES_DB` - baza nomi
-   - `POSTGRES_USER` - foydalanuvchi
-   - `POSTGRES_PASSWORD` - parol
-   - `DATABASE_URL` - to'liq PostgreSQL URL (Render avtomatik beradi)
-   - `JWT_SECRET` - maxfiy kalit (32+ belgi)
-   - `TELEGRAM_BOT_TOKEN` - Telegram bot token (ixtiyoriy)
-   - `ADMIN_EMAIL` - admin email
-   - `ADMIN_PASSWORD` - admin parol
-
-5. Deploy tugmasini bosing
+To'liq qo'llanma: [DEPLOY.md](./DEPLOY.md) (Docker Compose, Nginx, HTTPS).
 
 ## 📁 Loyiha Tuzilishi
 
@@ -47,7 +34,7 @@ docker compose logs -f
 ├── server/          # Backend API + Telegram Bot
 ├── client/          # Admin Panel
 ├── webapp/          # Foydalanuvchilar uchun Web App
-├── Dockerfile       # Barchasini birlashtiruvchi multi-stage build
+├── deploy/          # Nginx + web konteyner (sayt va admin panel)
 ├── docker-compose.yml
 └── .env             # Sozlamalar
 ```
